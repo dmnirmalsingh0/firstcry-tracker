@@ -61,7 +61,7 @@ def run():
             page.goto(CATEGORY_URL, wait_until="domcontentloaded", timeout=60000)
             time.sleep(4)
 
-            # Auto-scroll to trigger lazy loading and load all 113+ items
+            # Auto-scroll to trigger lazy loading and load all items
             for _ in range(5):
                 page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
                 time.sleep(1.5)
@@ -95,13 +95,17 @@ def run():
             browser.close()
 
     # Step 4: Compare states and trigger notifications
+    has_changes = False
+
     if old_data:
         # Check for NEW additions
         for pid, info in current_data.items():
             if pid not in old_data:
+                has_changes = True
                 msg = f"🔥 *NEW HOT WHEELS ADDITION!* ({PINCODE})\n\n*{info['title']}*\n\n👉 [Click Here to View Product]({info['url']})"
                 send_telegram_alert(msg)
             elif old_data[pid]["status"] == "Out of Stock" and info["status"] == "In Stock":
+                has_changes = True
                 msg = f"⚡ *BACK IN STOCK!* ({PINCODE})\n\n*{info['title']}*\n\n👉 [Buy Now]({info['url']})"
                 send_telegram_alert(msg)
 
@@ -109,8 +113,16 @@ def run():
         for pid, info in old_data.items():
             if pid not in current_data or current_data[pid]["status"] == "Out of Stock":
                 if info["status"] == "In Stock":
+                    has_changes = True
                     msg = f"⚠️ *WENT OUT OF STOCK!* ({PINCODE})\n\n*{info['title']}*\n\n🔗 [Product Link]({info['url']})"
                     send_telegram_alert(msg)
+
+        # Send heartbeat notification if no additions/stock changes were detected
+        if not has_changes:
+            send_telegram_alert(f"✅ *FirstCry Check Completed* ({PINCODE})\n\nNo status changes detected. Currently tracking *{len(current_data)}* items.")
+    else:
+        # Initial run notification
+        send_telegram_alert(f"🚀 *FirstCry Tracker Initialized!*\n\nNow monitoring *{len(current_data)}* items for Pincode `{PINCODE}`.")
 
     # Save current snapshot for future comparison
     save_data(current_data)
