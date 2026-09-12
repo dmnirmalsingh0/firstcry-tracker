@@ -25,7 +25,7 @@ jobs:
       - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install requests beautifulsoup4 playwright
+          pip install requests playwright
           python -m playwright install --with-deps chromium
 
       - name: Run Scraper Script
@@ -33,6 +33,18 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python scraper.py
+
+      # Uploads whatever Playwright actually saw, even if the script errors
+      # out above -- this is the fastest way to tell "blocked/captcha" apart
+      # from "markup changed" apart from "genuinely nothing in stock".
+      - name: Upload debug screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-screenshot
+          path: debug_screenshot.png
+          if-no-files-found: ignore
+          retention-days: 3
 
       - name: Commit and Push Updated Cache
         run: |
