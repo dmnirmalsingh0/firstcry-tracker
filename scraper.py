@@ -44,44 +44,59 @@ def save_data(data):
 def fetch_products_via_browser():
     current_data = {}
     total_hits_count = 0
-    status_code_logged = 0
+    status_code_logged = 200
 
     with sync_playwright() as p:
+        # Launch Chromium with anti-bot detection flags
         browser = p.chromium.launch(
             headless=True,
             args=[
                 "--no-sandbox",
                 "--disable-setuid-sandbox",
-                "--disable-blink-features=AutomationControlled"
+                "--disable-blink-features=AutomationControlled",
+                "--disable-infobars",
+                "--window-size=1920,1080",
+                "--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
             ]
         )
+        
         context = browser.new_context(
-            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-            viewport={"width": 1366, "height": 768}
+            viewport={"width": 1920, "height": 1080},
+            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            extra_http_headers={
+                "Accept-Language": "en-US,en;q=0.9",
+                "Sec-Ch-Ua": '"Chromium";v="124", "Google Chrome";v="124", "Not-A.Brand";v="99"',
+                "Sec-Ch-Ua-Mobile": "?0",
+                "Sec-Ch-Ua-Platform": '"Windows"',
+                "Sec-Fetch-Dest": "document",
+                "Sec-Fetch-Mode": "navigate",
+                "Sec-Fetch-Site": "none",
+                "Sec-Fetch-User": "?1",
+                "Upgrade-Insecure-Requests": "1"
+            }
         )
+        
+        # Inject navigator property stealth masks
         page = context.new_page()
+        page.add_init_script("""
+            Object.defineProperty(navigator, 'webdriver', {get: () => undefined});
+            Object.defineProperty(navigator, 'plugins', {get: () => [1, 2, 3, 4, 5]});
+            Object.defineProperty(navigator, 'languages', {get: () => ['en-US', 'en']});
+        """)
 
-        # Listen to all dynamic API responses loaded by the page
+        # Network interceptor for background JSON requests
         def handle_response(response):
-            nonlocal total_hits_count, status_code_logged
-            url = response.url.lower()
-            if any(k in url for k in ["catalog", "search", "product", "getdata", "list"]):
-                try:
-                    json_data = response.json()
-                    # Traverse possible product keys in response
+            nonlocal total_hits_count
+            try:
+                if "json" in response.headers.get("content-type", "").lower() or "getcatalog" in response.url:
+                    data = response.json()
                     prods = []
-                    if isinstance(json_data, dict):
-                        prods = (
-                            json_data.get("products") or 
-                            json_data.get("data", {}).get("products") or 
-                            json_data.get("catalogList") or 
-                            json_data.get("prodList") or []
-                        )
-                    elif isinstance(json_data, list):
-                        prods = json_data
-
+                    if isinstance(data, dict):
+                        prods = data.get("products") or data.get("catalogList") or data.get("data", {}).get("products") or []
+                    elif isinstance(data, list):
+                        prods = data
+                    
                     if prods and isinstance(prods, list):
-                        status_code_logged = response.status
                         total_hits_count = max(total_hits_count, len(prods))
                         for prod in prods:
                             if not isinstance(prod, dict):
@@ -102,8 +117,8 @@ def fetch_products_via_browser():
                                         "price": price,
                                         "status": "In Stock" if prod.get("isAvailable", True) else "Out of Stock"
                                     }
-                except Exception:
-                    pass
+            except Exception:
+                pass
 
         page.on("response", handle_response)
 
@@ -114,28 +129,62 @@ def fetch_products_via_browser():
                 {"name": "location_pincode", "value": PINCODE, "domain": ".firstcry.com", "path": "/"}
             ])
 
-            # Navigate to Hot Wheels page
+            # 1. First visit main website homepage to pass anti-bot challenge
+            print("Accessing FirstCry domain root...")
+            page.goto("https://www.firstcry.com/", wait_until="domcontentloaded", timeout=60000)
+            time.sleep(3)
+
+            # 2. Navigate to Hot Wheels target listing
             target_url = "https://www.firstcry.com/hotwheels/5/0/113?sort=bestseller"
-            print(f"Loading {target_url}...")
+            print(f"Navigating to {target_url}...")
             res = page.goto(target_url, wait_until="domcontentloaded", timeout=60000)
             if res:
                 status_code_logged = res.status
             
             time.sleep(5)
 
-            # Scroll down to trigger lazy loading
-            for i in range(4):
-                page.evaluate(f"window.scrollTo(0, {(i + 1) * 800})")
-                time.sleep(1.5)
+            # 3. Check for window hydration state objects in JavaScript DOM
+            next_data = page.evaluate("""() => {
+                try {
+                    return window.__NEXT_DATA__ || window.__INITIAL_STATE__ || window.searchData || null;
+                } catch(e) {
+                    return null;
+                }
+            }""")
 
-            # Fallback DOM Parser if background interception caught nothing
+            if next_data and isinstance(next_data, dict):
+                # Traverse JSON structure
+                props = next_data.get("props", {}).get("pageProps", {}) or next_data
+                prods = props.get("products") or props.get("catalog", {}).get("products") or []
+                if prods:
+                    total_hits_count = max(total_hits_count, len(prods))
+                    for prod in prods:
+                        prod_id = str(prod.get("id") or prod.get("prodId"))
+                        title = prod.get("name") or prod.get("title")
+                        prod_url = prod.get("url") or prod.get("productUrl")
+                        price = float(prod.get("finalPrice") or prod.get("price") or 0)
+
+                        if prod_id and title and price <= MAX_PRICE:
+                            if prod_url and not prod_url.startswith("http"):
+                                prod_url = "https://www.firstcry.com" + prod_url
+                            current_data[prod_id] = {
+                                "title": title,
+                                "url": prod_url,
+                                "price": price,
+                                "status": "In Stock"
+                            }
+
+            # 4. Fallback: Query DOM directly with broad selector criteria
             if not current_data:
-                print("Network intercept returned 0 items. Extracting DOM elements...")
-                # Search for all product cards in DOM
-                cards = page.query_selector_all(".list-block, .prod-profile, .bw-pcard, div[class*='prod']")
+                print("Extracting via HTML DOM elements...")
+                page.evaluate("window.scrollTo(0, document.body.scrollHeight / 2)")
+                time.sleep(2)
+                
+                cards = page.query_selector_all("div[pid], .list-block, .prod-profile, .bw-pcard, div.li_p")
                 total_hits_count = max(total_hits_count, len(cards))
 
                 for card in cards:
+                    pid = card.get_attribute("pid") or card.get_attribute("id")
                     title_elem = card.query_selector(".title-txt, .prod-name, a.R14_B, a[title]")
                     price_elem = card.query_selector(".final-price, .p-price, .club-price, .rupee")
                     link_elem = card.query_selector("a[href*='/product/'], a[href*='hot-wheels']") or card.query_selector("a")
@@ -144,7 +193,6 @@ def fetch_products_via_browser():
                         title = title_elem.inner_text().strip() or title_elem.get_attribute("title")
                         url = link_elem.get_attribute("href") or ""
                         
-                        # Price extraction
                         price = 0.0
                         if price_elem:
                             raw_p = price_elem.inner_text().replace("₹", "").replace(",", "").strip()
@@ -157,8 +205,7 @@ def fetch_products_via_browser():
                             if not url.startswith("http"):
                                 url = "https:" + url if url.startswith("//") else "https://www.firstcry.com" + url
                             
-                            prod_id = url.split("?")[0].rstrip("/").split("/")[-1]
-                            
+                            prod_id = pid or url.split("?")[0].rstrip("/").split("/")[-1]
                             if (price <= MAX_PRICE or price == 0) and prod_id not in current_data:
                                 current_data[prod_id] = {
                                     "title": title,
@@ -231,7 +278,7 @@ def run():
             f"Now monitoring *{curr_count}* items (< ₹{MAX_PRICE}) for Pincode `{PINCODE}`."
         )
 
-    # Save cache if items were detected
+    # Save cache if valid items were detected
     if current_data:
         save_data(current_data)
 
