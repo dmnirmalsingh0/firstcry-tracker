@@ -2,12 +2,16 @@ name: FirstCry Stock Checker
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
-  workflow_dispatch:
+    # Runs every 15 minutes
+    - cron: '*/15 * * * *'
+  workflow_dispatch: # Allows manual trigger from Actions tab
 
 jobs:
   scrape:
     runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout Repository
@@ -20,19 +24,20 @@ jobs:
 
       - name: Install Dependencies
         run: |
-          pip install playwright requests
-          playwright install chromium --with-deps
+          python -m pip install --upgrade pip
+          pip install requests beautifulsoup4 playwright
+          python -m playwright install --with-deps chromium
 
-      - name: Run Tracker Script
+      - name: Run Scraper Script
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python scraper.py
 
-      - name: Commit and Save State
+      - name: Commit and Push Updated Cache
         run: |
           git config --global user.name "github-actions[bot]"
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add firstcry_cache.json
-          git commit -m "Update stock snapshot" || exit 0
+          git commit -m "Update stock snapshot" || echo "No changes to cache to commit"
           git push
