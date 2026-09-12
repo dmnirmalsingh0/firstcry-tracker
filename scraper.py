@@ -4,8 +4,8 @@ import time
 import requests
 from playwright.sync_api import sync_playwright
 
-PINCODE = "600075"  # Put your target pincode here
-CATEGORY_URL = "https://www.firstcry.com/hotwheels/5/0/113?sort=bestseller&q=as_hot%20wheels&asid=53241#sort=bestseller&cat=5&pcode=600075&index=undefined&excludeOutOfStock=true&prices=p0,p1"  # Target product list
+PINCODE = "600075"
+CATEGORY_URL = "https://www.firstcry.com/hotwheels/5/0/113?sort=bestseller&q=as_hotwheels&asid=53241#sort=bestseller&cat=5&pcode=600075&index=undefined&excludeOutOfStock=true&prices=p0,p1,p2"
 DATA_FILE = "firstcry_cache.json"
 
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN")
@@ -14,7 +14,12 @@ TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
 def send_telegram_alert(message):
     if TELEGRAM_TOKEN and TELEGRAM_CHAT_ID:
         url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
-        payload = {"chat_id": TELEGRAM_CHAT_ID, "text": message, "parse_mode": "Markdown"}
+        payload = {
+            "chat_id": TELEGRAM_CHAT_ID, 
+            "text": message, 
+            "parse_mode": "Markdown",
+            "disable_web_page_preview": False
+        }
         try:
             requests.post(url, json=payload, timeout=10)
         except Exception as e:
@@ -40,10 +45,10 @@ def run():
         page = context.new_page()
 
         try:
+            # Step 1: Open FirstCry home and set pincode 600075
             page.goto("https://www.firstcry.com", wait_until="domcontentloaded", timeout=60000)
             time.sleep(2)
 
-            # Set location pincode
             pincode_btn = page.query_selector("#pincode_div, .pincode-txt, #pincode")
             if pincode_btn:
                 pincode_btn.click()
@@ -52,14 +57,20 @@ def run():
                 page.keyboard.press("Enter")
                 time.sleep(2)
 
-            # Open category/product page
+            # Step 2: Open target Hot Wheels URL
             page.goto(CATEGORY_URL, wait_until="domcontentloaded", timeout=60000)
-            time.sleep(3)
+            time.sleep(4)
 
-            items = page.query_selector_all(".list-block, .prod-profile")
+            # Auto-scroll to trigger lazy loading and load all 113+ items
+            for _ in range(5):
+                page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                time.sleep(1.5)
 
-            for item in items[:20]:
-                title_elem = item.query_selector(".title-txt, .prod-name, a")
+            # Step 3: Parse all item cards on the page
+            items = page.query_selector_all(".list-block, .prod-profile, .bw-pcard")
+
+            for item in items:
+                title_elem = item.query_selector(".title-txt, .prod-name, a.R14_B")
                 link_elem = item.query_selector("a")
                 
                 if title_elem and link_elem:
@@ -71,22 +82,37 @@ def run():
                     product_id = url.split("?")[0].split("/")[-1]
                     status = "Out of Stock" if "out of stock" in item.inner_text().lower() else "In Stock"
 
-                    current_data[product_id] = {"title": title, "url": url, "status": status}
+                    if title and product_id:
+                        current_data[product_id] = {
+                            "title": title, 
+                            "url": url, 
+                            "status": status
+                        }
 
         except Exception as e:
             print(f"Scraping error: {e}")
         finally:
             browser.close()
 
-    # Detect updates and notify
-    for pid, info in current_data.items():
-        if pid not in old_data:
-            msg = f"🚨 *NEW PRODUCT ALERT* ({PINCODE})\n\n*{info['title']}*\nStatus: {info['status']}\n\n[View Product]({info['url']})"
-            send_telegram_alert(msg)
-        elif old_data[pid]["status"] == "Out of Stock" and info["status"] == "In Stock":
-            msg = f"⚡ *BACK IN STOCK* ({PINCODE})\n\n*{info['title']}*\n\n[Buy Now]({info['url']})"
-            send_telegram_alert(msg)
+    # Step 4: Compare states and trigger notifications
+    if old_data:
+        # Check for NEW additions
+        for pid, info in current_data.items():
+            if pid not in old_data:
+                msg = f"🔥 *NEW HOT WHEELS ADDITION!* ({PINCODE})\n\n*{info['title']}*\n\n👉 [Click Here to View Product]({info['url']})"
+                send_telegram_alert(msg)
+            elif old_data[pid]["status"] == "Out of Stock" and info["status"] == "In Stock":
+                msg = f"⚡ *BACK IN STOCK!* ({PINCODE})\n\n*{info['title']}*\n\n👉 [Buy Now]({info['url']})"
+                send_telegram_alert(msg)
 
+        # Check for items that went OUT OF STOCK or removed
+        for pid, info in old_data.items():
+            if pid not in current_data or current_data[pid]["status"] == "Out of Stock":
+                if info["status"] == "In Stock":
+                    msg = f"⚠️ *WENT OUT OF STOCK!* ({PINCODE})\n\n*{info['title']}*\n\n🔗 [Product Link]({info['url']})"
+                    send_telegram_alert(msg)
+
+    # Save current snapshot for future comparison
     save_data(current_data)
 
 if __name__ == "__main__":
