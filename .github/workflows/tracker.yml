@@ -2,7 +2,7 @@ name: FirstCry Stock Checker
 
 on:
   schedule:
-    # Runs every 10 minutes (GitHub's minimum reliable scheduled interval for free accounts)
+    # Runs every 10 minutes (GitHub's minimum scheduled interval)
     - cron: '*/10 * * * *'
   workflow_dispatch:  # Allows running manually from GitHub UI
 
@@ -21,7 +21,7 @@ jobs:
 
       - name: Install Dependencies
         run: |
-          pip install -r requirements.txt
+          pip install playwright requests
           playwright install chromium --with-deps
 
       - name: Run Tracker Script
