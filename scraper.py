@@ -44,131 +44,80 @@ def save_data(data):
 def fetch_products_via_browser():
     current_data = {}
     total_hits_count = 0
-    status_code_logged = "N/A"
+    status_code_logged = 0
 
     with sync_playwright() as p:
         browser = p.chromium.launch(
             headless=True,
-            args=[
-                "--no-sandbox",
-                "--disable-setuid-sandbox",
-                "--disable-blink-features=AutomationControlled",
-                "--start-maximized"
-            ]
+            args=["--no-sandbox", "--disable-setuid-sandbox", "--disable-blink-features=AutomationControlled"]
         )
         context = browser.new_context(
             user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-            viewport={"width": 1920, "height": 1080}
+            viewport={"width": 1366, "height": 768}
         )
         page = context.new_page()
 
-        # Intercept background API network calls
-        def handle_response(response):
-            nonlocal total_hits_count, status_code_logged
-            url = response.url
-            if "search" in url or "product" in url or "getcatalog" in url:
-                status_code_logged = response.status
-                try:
-                    json_data = response.json()
-                    prods = json_data.get("products", []) or json_data.get("data", {}).get("products", []) or json_data.get("catalogList", [])
-                    if prods:
-                        total_hits_count += len(prods)
-                        for prod in prods:
-                            prod_id = str(prod.get("id") or prod.get("prodId") or prod.get("p_id"))
-                            title = prod.get("name") or prod.get("title") or prod.get("p_name")
-                            prod_url = prod.get("url") or prod.get("productUrl") or prod.get("p_url")
-                            price = float(prod.get("finalPrice") or prod.get("price") or prod.get("clubPrice") or prod.get("p_price") or 0)
-
-                            if price <= MAX_PRICE and prod_id and title:
-                                if prod_url and not prod_url.startswith("http"):
-                                    prod_url = "https://www.firstcry.com" + prod_url
-                                
-                                current_data[prod_id] = {
-                                    "title": title,
-                                    "url": prod_url,
-                                    "price": price,
-                                    "status": "In Stock" if prod.get("isAvailable", True) else "Out of Stock"
-                                }
-                except Exception:
-                    pass
-
-        page.on("response", handle_response)
-
         try:
-            # Set cookies for location/pincode
+            # Set pincode cookies
             context.add_cookies([
                 {"name": "pcode", "value": PINCODE, "domain": ".firstcry.com", "path": "/"},
                 {"name": "location_pincode", "value": PINCODE, "domain": ".firstcry.com", "path": "/"}
             ])
 
-            # Direct navigation without hash tag first to trigger clean page render
-            target_url = "https://www.firstcry.com/hotwheels/5/0/113?sort=bestseller&q=as_hotwheels&asid=53241"
-            print("Navigating to FirstCry target page...")
-            res = page.goto(target_url, wait_until="networkidle", timeout=90000)
-            if res:
-                status_code_logged = res.status
-            time.sleep(4)
+            # Navigate to FirstCry home to establish active browser cookies/session
+            print("Establishing session with FirstCry...")
+            page.goto("https://www.firstcry.com/", wait_until="domcontentloaded", timeout=60000)
+            time.sleep(3)
 
-            # Extract window state objects if present
-            window_data = page.evaluate("""() => {
-                return window.__INITIAL_STATE__ || window.searchData || window._prodData || null;
-            }""")
+            # Query the search API directly using Playwright's browser evaluate context
+            api_url = f"https://www.firstcry.com/api/v1/search/products?q=as_hotwheels&sort=bestseller&pcode={PINCODE}&start=0&limit=150"
+            print("Executing direct API query...")
+            
+            api_response = page.evaluate(f"""
+                async () => {{
+                    try {{
+                        const res = await fetch('{api_url}', {{
+                            headers: {{
+                                'Accept': 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest'
+                            }}
+                        }});
+                        return {{ status: res.status, data: await res.json() }};
+                    }} catch (e) {{
+                        return {{ status: 500, error: e.toString() }};
+                    }}
+                }}
+            """)
 
-            if window_data and isinstance(window_data, dict):
-                prods = window_data.get("products", []) or window_data.get("catalog", {}).get("products", [])
-                if prods:
-                    total_hits_count = max(total_hits_count, len(prods))
-                    for prod in prods:
-                        prod_id = str(prod.get("id") or prod.get("prodId"))
-                        title = prod.get("name") or prod.get("title")
-                        prod_url = prod.get("url") or prod.get("productUrl")
-                        price = float(prod.get("finalPrice") or prod.get("price") or 0)
+            status_code_logged = api_response.get("status", 0)
+            json_data = api_response.get("data", {})
+            products = json_data.get("products", []) or json_data.get("data", {}).get("products", [])
 
-                        if price <= MAX_PRICE and prod_id and title:
-                            if prod_url and not prod_url.startswith("http"):
-                                prod_url = "https://www.firstcry.com" + prod_url
-                            current_data[prod_id] = {
-                                "title": title,
-                                "url": prod_url,
-                                "price": price,
-                                "status": "In Stock"
-                            }
+            total_hits_count = len(products)
+            print(f"API Returned {total_hits_count} products with status {status_code_logged}")
 
-            # Scroll aggressively to trigger all infinite-scroll catalog items
-            if len(current_data) < 10:
-                print("Performing deep page scroll to capture lazy-loaded cards...")
-                for i in range(10):
-                    page.evaluate("window.scrollBy(0, 1000)")
-                    time.sleep(1)
+            for prod in products:
+                prod_id = str(prod.get("id") or prod.get("prodId") or prod.get("p_id") or "")
+                title = prod.get("name") or prod.get("title") or prod.get("p_name") or ""
+                prod_url = prod.get("url") or prod.get("productUrl") or prod.get("p_url") or ""
+                
+                # Extract pricing
+                price = float(prod.get("finalPrice") or prod.get("price") or prod.get("clubPrice") or prod.get("p_price") or 0)
 
-                # Query wide CSS pattern matching
-                items = page.query_selector_all("div[pid], .list-block, .prod-profile, .bw-pcard, div[class*='product']")
-                total_hits_count = max(total_hits_count, len(items))
-
-                for item in items:
-                    pid = item.get_attribute("pid") or item.get_attribute("id")
-                    title_elem = item.query_selector(".title-txt, .prod-name, a.R14_B, a[title]")
-                    link_elem = item.query_selector("a[href*='/product/'], a[href*='hot-wheels']") or item.query_selector("a")
-
-                    if title_elem and link_elem:
-                        title = title_elem.inner_text().strip() or title_elem.get_attribute("title")
-                        url = link_elem.get_attribute("href")
+                if prod_id and title:
+                    if price <= MAX_PRICE:
+                        if prod_url and not prod_url.startswith("http"):
+                            prod_url = "https://www.firstcry.com" + prod_url
                         
-                        if url:
-                            if not url.startswith("http"):
-                                url = "https:" + url if url.startswith("//") else "https://www.firstcry.com" + url
-                            
-                            prod_id = pid or url.split("?")[0].rstrip("/").split("/")[-1]
-                            if prod_id not in current_data:
-                                current_data[prod_id] = {
-                                    "title": title,
-                                    "url": url,
-                                    "price": 0,
-                                    "status": "In Stock"
-                                }
+                        current_data[prod_id] = {
+                            "title": title,
+                            "url": prod_url,
+                            "price": price,
+                            "status": "In Stock" if prod.get("isAvailable", True) else "Out of Stock"
+                        }
 
         except Exception as e:
-            print(f"Browser navigation exception: {e}")
+            print(f"Scraper execution error: {e}")
         finally:
             browser.close()
 
@@ -231,7 +180,7 @@ def run():
             f"Now monitoring *{curr_count}* items (< ₹{MAX_PRICE}) for Pincode `{PINCODE}`."
         )
 
-    # Save snapshot if products were successfully parsed
+    # Save current snapshot to cache file if items were found
     if current_data:
         save_data(current_data)
 
