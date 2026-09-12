@@ -6,7 +6,7 @@ import requests
 from playwright.sync_api import sync_playwright
 
 PINCODE = "600075"
-MAX_PRICE = 1000
+MAX_PRICE = 400
 DATA_FILE = "firstcry_cache.json"
 DEBUG_SCREENSHOT = "debug_screenshot.png"
 TARGET_URL = "https://www.firstcry.com/hotwheels/5/0/113?sort=bestseller"
