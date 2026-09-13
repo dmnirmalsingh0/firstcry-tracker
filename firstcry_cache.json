@@ -1,14 +1,14 @@
 {
-    "24342824": {
-        "title": "Hot Wheels Mclaren Elva 3/5 Die-cast Car -orange",
-        "url": "https://www.firstcry.com//www.firstcry.com/hot-wheels/hot-wheels-mclaren-elva-3-5-die-cast-car-orange/24342824/product-detail",
-        "price": 263.12,
-        "status": "Low Stock (1 left)"
-    },
     "22240184": {
         "title": "Hot Wheels Twin Dorado (100/250) Toy Car - White & Silver",
         "url": "https://www.firstcry.com//www.firstcry.com/hot-wheels/hot-wheels-twin-dorado-100-250-toy-car-white-and-silver/22240184/product-detail",
         "price": 171.84,
+        "status": "In Stock"
+    },
+    "24390969": {
+        "title": "Hot Wheels 3/5 Silver Series Vintage Club 69 Copo Corvette Die-cast Car - Red",
+        "url": "https://www.firstcry.com//www.firstcry.com/hot-wheels/hot-wheels-3-5-silver-series-vintage-club-69-copo-corvette-die-cast-car-red/24390969/product-detail",
+        "price": 299.0,
         "status": "In Stock"
     },
     "23074261": {
@@ -28,11 +28,5 @@
         "url": "https://www.firstcry.com//www.firstcry.com/hot-wheels/hot-wheels-mach-speeder-158-250-die-cast-free-wheel-toy-car-maroon/23076124/product-detail",
         "price": 171.84,
         "status": "Low Stock (1 left)"
-    },
-    "23351187": {
-        "title": "Hot Wheels 129/250 Standard Kart Die Cat Free Wheel Toy Car- Mullticolor",
-        "url": "https://www.firstcry.com//www.firstcry.com/hot-wheels/hot-wheels-129-250-standard-kart-die-cat-free-wheel-toy-car-mullticolor/23351187/product-detail",
-        "price": 171.84,
-        "status": "In Stock"
     }
 }
