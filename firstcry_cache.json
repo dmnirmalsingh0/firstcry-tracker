@@ -5,12 +5,6 @@
         "price": 351.12,
         "status": "In Stock"
     },
-    "24342825": {
-        "title": "Hot Wheels Czinger 21c 2/5 Die-cast Car - Dark Green - Black",
-        "url": "https://www.firstcry.com//www.firstcry.com/hot-wheels/hot-wheels-czinger-21c-2-5-die-cast-car-dark-green-black/24342825/product-detail",
-        "price": 263.12,
-        "status": "Low Stock (1 left)"
-    },
     "22240184": {
         "title": "Hot Wheels Twin Dorado (100/250) Toy Car - White & Silver",
         "url": "https://www.firstcry.com//www.firstcry.com/hot-wheels/hot-wheels-twin-dorado-100-250-toy-car-white-and-silver/22240184/product-detail",
@@ -23,12 +17,6 @@
         "price": 263.12,
         "status": "In Stock"
     },
-    "23074613": {
-        "title": "Hot Wheels Free Wheel Die Cast 59 Chevy Impala (44/250) Toy Car - White/Green",
-        "url": "https://www.firstcry.com//www.firstcry.com/hot-wheels/hot-wheels-free-wheel-die-cast-59-chevy-impala-44-250-toy-car-white-green/23074613/product-detail",
-        "price": 171.84,
-        "status": "Low Stock (1 left)"
-    },
     "23076124": {
         "title": "Hot Wheels Mach Speeder (158/250) Die Cast Free Wheel Toy Car - Maroon",
         "url": "https://www.firstcry.com//www.firstcry.com/hot-wheels/hot-wheels-mach-speeder-158-250-die-cast-free-wheel-toy-car-maroon/23076124/product-detail",
@@ -40,5 +28,11 @@
         "url": "https://www.firstcry.com//www.firstcry.com/hot-wheels/hot-wheels-cadillac-celestiq-163-250-die-cast-toy-car-blue/23075644/product-detail",
         "price": 157.52,
         "status": "Low Stock (1 left)"
+    },
+    "23351187": {
+        "title": "Hot Wheels 129/250 Standard Kart Die Cat Free Wheel Toy Car- Mullticolor",
+        "url": "https://www.firstcry.com//www.firstcry.com/hot-wheels/hot-wheels-129-250-standard-kart-die-cat-free-wheel-toy-car-mullticolor/23351187/product-detail",
+        "price": 171.84,
+        "status": "In Stock"
     }
 }
