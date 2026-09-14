@@ -11,16 +11,22 @@
         "price": 263.12,
         "status": "In Stock"
     },
-    "22240184": {
-        "title": "Hot Wheels Twin Dorado (100/250) Toy Car - White & Silver",
-        "url": "https://www.firstcry.com//www.firstcry.com/hot-wheels/hot-wheels-twin-dorado-100-250-toy-car-white-and-silver/22240184/product-detail",
-        "price": 171.84,
-        "status": "In Stock"
-    },
     "23345760": {
         "title": "Hot Wheels 128/250 Datsun 620 Die Cast Free Wheel Toy Car - Orange",
         "url": "https://www.firstcry.com//www.firstcry.com/hot-wheels/hot-wheels-128-250-datsun-620-die-cast-free-wheel-toy-car-orange/23345760/product-detail",
         "price": 171.84,
+        "status": "In Stock"
+    },
+    "23076124": {
+        "title": "Hot Wheels Mach Speeder (158/250) Die Cast Free Wheel Toy Car - Maroon",
+        "url": "https://www.firstcry.com//www.firstcry.com/hot-wheels/hot-wheels-mach-speeder-158-250-die-cast-free-wheel-toy-car-maroon/23076124/product-detail",
+        "price": 171.84,
+        "status": "Low Stock (1 left)"
+    },
+    "24342870": {
+        "title": "Hot Wheels Classic Tv Series The Batman Batmobile 1:64 Scale Toy Car - Dark Grey",
+        "url": "https://www.firstcry.com//www.firstcry.com/hot-wheels/hot-wheels-classic-tv-series-the-batman-batmobile-1-64-scale-toy-car-dark-grey/24342870/product-detail",
+        "price": 263.12,
         "status": "In Stock"
     }
 }
