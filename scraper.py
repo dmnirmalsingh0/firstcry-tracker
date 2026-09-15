@@ -303,7 +303,16 @@ def extract_status(text):
     if not text:
         return "Unknown"
 
-    if re.search(r"out\s*of\s*stock|notify\s*me", text, re.I):
+    negative_patterns = (
+        r"out\s*of\s*stock"
+        r"|notify\s*me"
+        r"|not\s*deliverable"
+        r"|currently\s*unavailable"
+        r"|not\s*available\s*(?:in|at)\s*(?:your|this)\s*"
+        r"(?:location|area|pincode)"
+    )
+
+    if re.search(negative_patterns, text, re.I):
         return "Out of Stock"
 
     low_stock = re.search(r"(\d+)\s*(?:Left|left)\b", text)
@@ -311,7 +320,17 @@ def extract_status(text):
     if low_stock:
         return f"Low Stock ({low_stock.group(1)} left)"
 
-    return "In Stock"
+    positive_patterns = r"add\s*to\s*cart|add\s*to\s*bag|buy\s*now"
+
+    if re.search(positive_patterns, text, re.I):
+        return "In Stock"
+
+    # Neither a clear negative nor positive signal was found -
+    # most likely the page hadn't finished rendering yet, or the
+    # buy-box wording doesn't match these patterns. Treat this as
+    # inconclusive rather than guessing "in stock", so a half-
+    # loaded page can never trigger a false restock alert.
+    return "Unknown"
 
 
 def is_available(status):
@@ -491,7 +510,17 @@ def check_single_product(page, product, debug=False):
             timeout=45000
         )
 
-        page.wait_for_timeout(1500)
+        try:
+            page.wait_for_load_state(
+                "networkidle",
+                timeout=8000
+            )
+        except Exception:
+            # Fine if it never fully idles - some sites keep
+            # background beacons alive forever. Proceed anyway.
+            pass
+
+        page.wait_for_timeout(2500)
 
     except Exception as e:
 
@@ -825,23 +854,60 @@ def run_once(debug=False):
     state = load_json(STATE_FILE, {})
     log = load_json(STOCK_LOG_FILE, [])
 
-    with sync_playwright() as p:
+    page = None
 
-        browser, context, page = launch_browser(p)
+    try:
+
+        with sync_playwright() as p:
+
+            browser, context, page = launch_browser(p)
+
+            try:
+                run_check_pass(
+                    page,
+                    watchlist,
+                    state,
+                    log,
+                    debug=debug
+                )
+            finally:
+                browser.close()
+
+    except Exception as e:
+
+        # Whatever happened, don't let it crash the process:
+        # a hard crash here would (a) fail the CI job / trigger
+        # an email, and worse, (b) skip the save_json calls
+        # below entirely, meaning every product checked so far
+        # this run would be forgotten - causing the exact
+        # "re-alerts on everything" symptom on the next run.
+        print(f"Check pass failed partway through: {e}")
+
+        send_telegram_alert(
+            f"⚠️ Watchlist tracker hit an error mid-run:\n"
+            f"`{e}`\nWhatever was already checked this run "
+            f"has been saved. Will retry next scheduled run."
+        )
 
         try:
-            run_check_pass(page, watchlist, state, log, debug=debug)
-        finally:
-            browser.close()
+            if page is not None:
+                page.screenshot(path=DEBUG_SCREENSHOT)
+        except Exception:
+            pass
 
+    # Always persist whatever progress was made, even if the
+    # run above failed partway through the product list.
     save_json(STATE_FILE, state)
     save_json(STOCK_LOG_FILE, log)
 
-    print("\n--- Single pass complete ---")
+    print("\n--- Single pass complete (or partially complete) ---")
 
     for product in watchlist:
         pid = product["id"]
-        print(f"{product['title']}: {state.get(pid)}")
+        print(
+            f"{product['title']}: "
+            f"{state.get(pid, 'not checked this run')}"
+        )
 
 
 def preview_summary():
