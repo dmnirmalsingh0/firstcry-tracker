@@ -2,8 +2,11 @@ name: FirstCry Stock Checker
 
 on:
   schedule:
-    # Runs every 15 minutes
-    - cron: '*/15 * * * *'
+    # Best-effort every 5 minutes. GitHub Actions cron is NOT
+    # guaranteed to fire exactly on time -- during busy periods
+    # it can slip by 10-20+ minutes. That's fine here since the
+    # script only reacts to whatever's true when it happens to run.
+    - cron: '*/5 * * * *'
   workflow_dispatch: # Allows manual trigger from Actions tab
 
 jobs:
@@ -12,6 +15,10 @@ jobs:
 
     permissions:
       contents: write
+
+    concurrency:
+      group: firstcry-stock-checker
+      cancel-in-progress: false
 
     steps:
       - name: Checkout Repository
@@ -28,15 +35,21 @@ jobs:
           pip install requests playwright
           python -m playwright install --with-deps chromium
 
-      - name: Run Scraper Script
+      # --once does a single pass over all watchlist products and
+      # exits -- this is the mode that actually fits a scheduled
+      # Actions run. Running the script with no args would start
+      # the infinite 5-minute loop and just get killed by the job
+      # timeout without ever committing state back.
+      - name: Run Stock Checker (single pass)
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python scraper.py
+        run: python scraper.py --once
 
-      # Uploads whatever Playwright actually saw, even if the script errors
-      # out above -- this is the fastest way to tell "blocked/captcha" apart
-      # from "markup changed" apart from "genuinely nothing in stock".
+      # Uploads whatever Playwright actually saw, even if the script
+      # errors out above -- this is the fastest way to tell
+      # "blocked/captcha" apart from "markup changed" apart from
+      # "genuinely nothing in stock".
       - name: Upload debug screenshot
         if: always()
         uses: actions/upload-artifact@v4
@@ -46,10 +59,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-      - name: Commit and Push Updated Cache
+      # Persists the tracker's memory between runs: last known
+      # status per product (for restock detection), the log of
+      # today's restock events (for the daily summary), and which
+      # dates have already had a summary sent.
+      - name: Commit and Push Updated State
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add firstcry_cache.json
-          git commit -m "Update stock snapshot" || echo "No changes to cache to commit"
+          git add product_state.json stock_log.json daily_summary_state.json
+          git commit -m "Update watchlist state" || echo "No changes to commit"
+          git pull --rebase
           git push
