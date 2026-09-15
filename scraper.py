@@ -1,8 +1,10 @@
 import os
 import re
+import sys
 import json
 import time
 import requests
+from datetime import datetime, timezone, timedelta
 from playwright.sync_api import sync_playwright
 
 
@@ -11,18 +13,23 @@ from playwright.sync_api import sync_playwright
 # ============================================================
 
 PINCODE = "600075"
-MAX_PRICE = 400
 
-DATA_FILE = "firstcry_cache.json"
+WATCHLIST_FILE = "Products.txt"
+
+CHECK_INTERVAL_SECONDS = 5 * 60  # 5 minutes
+DELAY_BETWEEN_PRODUCTS_SECONDS = 2
+
+STATE_FILE = "product_state.json"          # last known status per product
+STOCK_LOG_FILE = "stock_log.json"          # every "came in stock" event, for the daily summary
+SUMMARY_STATE_FILE = "daily_summary_state.json"
 DEBUG_SCREENSHOT = "debug_screenshot.png"
 
-TARGET_URL = (
-    "https://www.firstcry.com/hotwheels/5/0/113?sort=bestseller"
-)
+LOG_RETENTION_DAYS = 7
 
-# If fewer than this many product cards are found, assume
-# something went wrong rather than treating products as OOS.
-MIN_EXPECTED_HITS = 20
+IST = timezone(timedelta(hours=5, minutes=30))
+
+DAILY_SUMMARY_HOUR = 23
+DAILY_SUMMARY_MINUTE = 55
 
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN")
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
@@ -33,307 +40,156 @@ TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
 # ============================================================
 
 def send_telegram_alert(message):
-    print("Sending Telegram alert...")
 
     if not (TELEGRAM_TOKEN and TELEGRAM_CHAT_ID):
-        print("Telegram not configured, skipping.")
-        return
 
-    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
-
-    payload = {
-        "chat_id": TELEGRAM_CHAT_ID,
-        "text": message,
-        "parse_mode": "Markdown",
-        "disable_web_page_preview": False,
-    }
-
-    try:
-        res = requests.post(
-            url,
-            json=payload,
-            timeout=10
+        print(
+            "Telegram not configured, skipping alert:\n"
+            f"{message}"
         )
 
-        print(f"Telegram status: {res.status_code}")
+        return
+
+    try:
+
+        url = (
+            f"https://api.telegram.org/bot{TELEGRAM_TOKEN}"
+            f"/sendMessage"
+        )
+
+        resp = requests.post(
+            url,
+            data={
+                "chat_id": TELEGRAM_CHAT_ID,
+                "text": message,
+                "parse_mode": "Markdown",
+                "disable_web_page_preview": False,
+            },
+            timeout=15,
+        )
+
+        if resp.status_code != 200:
+            print(
+                f"Telegram send failed: "
+                f"{resp.status_code} {resp.text}"
+            )
 
     except Exception as e:
+
         print(f"Telegram error: {e}")
 
 
 def send_telegram_photo(path, caption=""):
-    print("Sending Telegram screenshot...")
 
     if not (TELEGRAM_TOKEN and TELEGRAM_CHAT_ID):
+
+        print("Telegram not configured, skipping photo.")
+
         return
 
     if not os.path.exists(path):
-        print("No screenshot file found to send.")
+
+        print(f"Screenshot not found: {path}")
+
         return
 
-    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendPhoto"
-
     try:
+
+        url = (
+            f"https://api.telegram.org/bot{TELEGRAM_TOKEN}"
+            f"/sendPhoto"
+        )
+
         with open(path, "rb") as f:
 
-            res = requests.post(
+            resp = requests.post(
                 url,
                 data={
                     "chat_id": TELEGRAM_CHAT_ID,
-                    "caption": caption[:1024]
+                    "caption": caption,
                 },
-                files={
-                    "photo": f
-                },
-                timeout=20
+                files={"photo": f},
+                timeout=30,
             )
 
-        print(f"Telegram photo status: {res.status_code}")
+        if resp.status_code != 200:
+            print(
+                f"Telegram photo failed: "
+                f"{resp.status_code} {resp.text}"
+            )
 
     except Exception as e:
+
         print(f"Telegram photo error: {e}")
 
 
 # ============================================================
-# CACHE
+# TIME HELPERS (IST, regardless of the server's own timezone)
 # ============================================================
 
-def load_data():
+def now_ist():
 
-    if os.path.exists(DATA_FILE):
+    return datetime.now(IST)
+
+
+def today_str():
+
+    return now_ist().strftime("%Y-%m-%d")
+
+
+def now_str():
+
+    return now_ist().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def now_time_str():
+
+    return now_ist().strftime("%I:%M %p")
+
+
+# ============================================================
+# GENERIC JSON STATE HELPERS
+# ============================================================
+
+def load_json(path, default):
+
+    if os.path.exists(path):
 
         try:
 
-            with open(DATA_FILE, "r") as f:
+            with open(path, "r", encoding="utf-8") as f:
                 return json.load(f)
 
         except Exception as e:
 
-            print(f"Error loading cache file: {e}")
+            print(f"Error loading {path}: {e}")
 
-            return {}
+            return default
 
-    return {}
-
-
-def save_data(data):
-
-    with open(DATA_FILE, "w") as f:
-
-        json.dump(
-            data,
-            f,
-            indent=4,
-            ensure_ascii=False
-        )
+    return default
 
 
-# ============================================================
-# STOCK STATUS
-# ============================================================
+def save_json(path, data):
 
-def is_available(status):
+    try:
 
-    """
-    Anything other than explicit Out of Stock
-    counts as available.
-    """
+        with open(path, "w", encoding="utf-8") as f:
 
-    return status != "Out of Stock"
-
-
-# ============================================================
-# PAGINATION
-# ============================================================
-
-def load_more_products(page, max_clicks=20):
-
-    """
-    Repeatedly clicks 'Show More Products'.
-
-    Stops when:
-    - Button disappears
-    - Product count stops increasing
-    - Maximum clicks reached
-    """
-
-    last_count = -1
-    i = 0
-
-    for i in range(max_clicks):
-
-        cards_now = page.evaluate(
-            r"""
-            document.querySelectorAll(
-                'a[href*="/product-detail"]'
-            ).length
-            """
-        )
-
-        print(
-            f"Pagination step {i + 1}: "
-            f"{cards_now} product-detail links"
-        )
-
-        if cards_now == last_count:
-            break
-
-        last_count = cards_now
-
-        button = page.get_by_text(
-            "Show More Products",
-            exact=False
-        )
-
-        try:
-
-            if button.count() == 0:
-                break
-
-            button.first.scroll_into_view_if_needed(
-                timeout=5000
+            json.dump(
+                data,
+                f,
+                indent=2,
+                ensure_ascii=False
             )
 
-            button.first.click(
-                timeout=5000
-            )
+    except Exception as e:
 
-            page.wait_for_timeout(1800)
-
-        except Exception as e:
-
-            print(
-                f"Stopped pagination: {e}"
-            )
-
-            break
-
-    print(
-        f"Pagination done after {i + 1} step(s)."
-    )
+        print(f"Error saving {path}: {e}")
 
 
 # ============================================================
-# PRODUCT EXTRACTION
+# TEXT HELPERS (price / stock-status parsing)
 # ============================================================
-
-def extract_products_from_page(page):
-
-    """
-    Finds product cards using /product-detail links.
-
-    The card is identified by walking up the DOM until an
-    ancestor containing ADD TO CART is found.
-
-    Returns raw card information for parsing.
-    """
-
-    raw_cards = page.evaluate(
-        r"""
-        () => {
-
-            const out = [];
-
-            const seenCards = new Set();
-
-            const anchors = Array.from(
-                document.querySelectorAll(
-                    'a[href*="/product-detail"]'
-                )
-            );
-
-            for (const a of anchors) {
-
-                const href =
-                    a.getAttribute('href') || '';
-
-                const m = href.match(
-                    /\/(\d+)\/product-detail/
-                );
-
-                if (!m)
-                    continue;
-
-                let node = a;
-                let card = null;
-
-                for (
-                    let i = 0;
-                    i < 10 && node;
-                    i++
-                ) {
-
-                    node = node.parentElement;
-
-                    if (!node)
-                        break;
-
-                    const t =
-                        node.innerText || '';
-
-                    if (
-                        t.includes('ADD TO CART')
-                    ) {
-
-                        card = node;
-
-                        break;
-                    }
-                }
-
-                if (!card)
-                    continue;
-
-                if (seenCards.has(card))
-                    continue;
-
-                seenCards.add(card);
-
-                const img =
-                    card.querySelector(
-                        'img[alt]'
-                    );
-
-                out.push({
-
-                    id: m[1],
-
-                    href: href,
-
-                    imgAlt:
-                        img
-                            ? img.getAttribute('alt')
-                            : '',
-
-                    cardText:
-                        card.innerText || ''
-
-                });
-            }
-
-            return out;
-        }
-        """
-    )
-
-    return raw_cards
-
-
-# ============================================================
-# CONSTANTS / HELPERS
-# ============================================================
-
-UI_LABELS = (
-    "Added to Cart",
-    "Shortlisted",
-    "Already Viewed",
-    "New",
-    "Bestseller",
-    "INTERNATIONAL",
-    "ADD TO CART",
-    "Shortlist",
-)
-
 
 def is_club_cash_text(text):
 
@@ -365,1010 +221,659 @@ def clean_text(text):
     return text.strip()
 
 
-# ============================================================
-# TITLE EXTRACTION
-# ============================================================
-
-def extract_title(raw, text):
+def scope_to_buybox(body_text):
 
     """
-    Extract actual product title.
-
-    First preference:
-        image alt text
-
-    If that is unusable:
-        search card text while ignoring Club Cash,
-        prices, ratings and UI labels.
+    A full product-detail page contains a lot of navigation,
+    recommendations, and reviews before/after the actual price
+    and stock info. This narrows the text down to a window
+    around the first price/stock marker on the page, so price
+    and status parsing aren't thrown off by unrelated "you may
+    also like" prices further down the page.
     """
 
-    img_alt = clean_text(
-        raw.get("imgAlt", "")
+    if not body_text:
+        return ""
+
+    anchor = re.search(
+        r"₹|MRP|ADD TO CART|OUT OF STOCK|NOTIFY ME",
+        body_text,
+        re.I
     )
 
-    # --------------------------------------------------------
-    # Reject Club Cash as a title
-    # --------------------------------------------------------
+    if not anchor:
+        return body_text[:6000]
 
-    if (
-        img_alt
-        and not is_club_cash_text(img_alt)
-    ):
+    start = max(0, anchor.start() - 300)
 
-        # Don't accept pure numbers
-        if not re.fullmatch(
-            r"₹?\s*[\d,]+(?:\.\d+)?",
-            img_alt
-        ):
+    end = anchor.start() + 4000
 
-            return img_alt
+    return body_text[start:end]
 
-    # --------------------------------------------------------
-    # Fallback to card text
-    # --------------------------------------------------------
-
-    lines = [
-        clean_text(x)
-        for x in text.splitlines()
-        if clean_text(x)
-    ]
-
-    for line in lines:
-
-        if not line:
-            continue
-
-        # Club Cash
-        if is_club_cash_text(line):
-            continue
-
-        # UI labels
-        if line in UI_LABELS:
-            continue
-
-        # Ratings
-        if re.search(
-            r"\d+\s*Ratings?",
-            line,
-            re.I
-        ):
-            continue
-
-        # Price
-        if re.fullmatch(
-            r"(₹|Rs\.?)?\s*[\d,]+(?:\.\d+)?",
-            line,
-            re.I
-        ):
-            continue
-
-        # MRP / discount information
-        if re.search(
-            r"\bMRP\b|\bdiscount\b|\bclub\s*price\b",
-            line,
-            re.I
-        ):
-            continue
-
-        # Stock information
-        if re.search(
-            r"\d+\s*(left|pieces?)\b",
-            line,
-            re.I
-        ):
-            continue
-
-        return line
-
-    return "Unknown product"
-
-
-# ============================================================
-# PRICE EXTRACTION
-# ============================================================
 
 def extract_price(text):
-
-    """
-    Extract the REAL product selling price.
-
-    IMPORTANT:
-    We intentionally do NOT use the first number after
-    'Ratings)' because FirstCry currently contains things
-    such as:
-
-        Buy & Earn Club Cash upto : 26
-
-    which previously caused ₹26 to be interpreted as the
-    product price.
-
-    Priority:
-
-    1. ₹ / Rs price
-    2. price-related line
-    3. structured price-looking standalone value
-
-    Club Cash values are explicitly ignored.
-    """
 
     if not text:
         return None
 
-    # --------------------------------------------------------
-    # Remove Club Cash lines completely
-    # --------------------------------------------------------
+    # Drop MRP-labelled amounts first, so the (usually lower)
+    # actual selling price isn't shadowed by the struck-through
+    # original price when both appear in the scoped text.
+    text = re.sub(
+        r"MRP\s*:?\s*₹\s*[\d,]+(?:\.\d+)?",
+        " ",
+        text,
+        flags=re.I
+    )
 
-    filtered_lines = []
+    lines = text.split("\n")
 
-    for line in text.splitlines():
+    candidates = []
 
-        line = clean_text(line)
-
-        if not line:
-            continue
+    for line in lines:
 
         if is_club_cash_text(line):
             continue
 
-        filtered_lines.append(line)
-
-    filtered_text = "\n".join(
-        filtered_lines
-    )
-
-    # --------------------------------------------------------
-    # 1. Explicit ₹ prices
-    # --------------------------------------------------------
-
-    rupee_patterns = [
-
-        r"₹\s*([\d,]+(?:\.\d+)?)",
-
-        r"Rs\.?\s*([\d,]+(?:\.\d+)?)",
-
-    ]
-
-    for pattern in rupee_patterns:
-
-        matches = re.findall(
-            pattern,
-            filtered_text,
-            re.I
-        )
-
-        for value in matches:
-
-            try:
-
-                candidate = float(
-                    value.replace(",", "")
-                )
-
-                # Ignore impossible prices
-                if candidate >= 1:
-
-                    return candidate
-
-            except ValueError:
-
-                continue
-
-    # --------------------------------------------------------
-    # 2. Look at lines containing price-related words
-    # --------------------------------------------------------
-
-    price_keywords = (
-        "price",
-        "selling price",
-        "sale price",
-        "deal price",
-        "offer price",
-    )
-
-    for line in filtered_lines:
-
-        lower = line.lower()
-
-        if any(
-            keyword in lower
-            for keyword in price_keywords
-        ):
-
-            numbers = re.findall(
-                r"[\d,]+(?:\.\d+)?",
-                line
-            )
-
-            for value in numbers:
-
-                try:
-
-                    candidate = float(
-                        value.replace(",", "")
-                    )
-
-                    if 50 <= candidate <= 10000:
-
-                        return candidate
-
-                except ValueError:
-
-                    continue
-
-    # --------------------------------------------------------
-    # 3. Standalone price-looking numbers
-    # --------------------------------------------------------
-
-    for line in filtered_lines:
-
-        line = line.strip()
-
-        # Only accept a line that is JUST a number.
-        if not re.fullmatch(
-            r"[\d,]+(?:\.\d+)?",
+        for match in re.finditer(
+            r"₹\s*([\d,]+(?:\.\d+)?)",
             line
         ):
-            continue
 
-        try:
+            raw = match.group(1).replace(",", "")
 
-            candidate = float(
-                line.replace(",", "")
-            )
+            try:
+                value = float(raw)
+            except ValueError:
+                continue
 
-            # Hot Wheels pricing should not be ₹2,
-            # ₹6, ₹12 etc.
-            if 50 <= candidate <= 10000:
+            if value >= 1:
+                candidates.append(value)
 
-                return candidate
+    if not candidates:
+        return None
 
-        except ValueError:
+    # The real selling price is normally the lowest genuine
+    # figure left once MRP / Club Cash noise is filtered out.
+    return min(candidates)
 
-            continue
-
-    return None
-
-
-# ============================================================
-# STATUS EXTRACTION
-# ============================================================
 
 def extract_status(text):
 
-    if re.search(
-        r"out\s*of\s*stock|notify\s*me",
-        text,
-        re.I
-    ):
+    if not text:
+        return "Unknown"
 
+    if re.search(r"out\s*of\s*stock|notify\s*me", text, re.I):
         return "Out of Stock"
 
-    low_stock_match = re.search(
-        r"(\d+)\s*(?:Left|left)\b",
-        text
-    )
+    low_stock = re.search(r"(\d+)\s*(?:Left|left)\b", text)
 
-    if low_stock_match:
-
-        return (
-            f"Low Stock "
-            f"({low_stock_match.group(1)} left)"
-        )
+    if low_stock:
+        return f"Low Stock ({low_stock.group(1)} left)"
 
     return "In Stock"
 
 
+def is_available(status):
+
+    return status not in (
+        "Out of Stock",
+        "Unknown",
+        "Check Failed",
+    )
+
+
 # ============================================================
-# PARSE PRODUCT CARD
+# WATCHLIST LOADING (Products.txt)
 # ============================================================
 
-def parse_card(raw):
+def load_watchlist(path=WATCHLIST_FILE):
 
-    text = raw.get(
-        "cardText",
-        ""
-    ) or ""
+    """
+    Loads the priority product list (Products.txt).
 
-    # --------------------------------------------------------
-    # IMPORTANT:
-    # Completely reject cards whose actual content is
-    # Club Cash rather than a product.
-    # --------------------------------------------------------
+    Expected format: one product per line, title then its
+    full FirstCry URL (as exported, tab-separated). Rather
+    than relying on an exact delimiter, this just finds the
+    http(s) URL on each line and treats everything before it
+    as the title - so tabs, extra spaces, or a stray header
+    row are all handled the same way.
 
-    if is_club_cash_text(text):
+    Returns an ORDERED list (so products are checked in a
+    stable, readable order every cycle):
+        [{"id": "24390965", "title": "...", "url": "..."}, ...]
+    """
 
-        # We DON'T immediately reject here because a real
-        # product card can also contain Club Cash information.
-        #
-        # Instead, we remove Club Cash when extracting title
-        # and price.
-        pass
+    watchlist = []
 
-    title = extract_title(
-        raw,
-        text
-    )
-
-    price = extract_price(
-        text
-    )
-
-    status = extract_status(
-        text
-    )
-
-    # --------------------------------------------------------
-    # Reject if title itself is Club Cash
-    # --------------------------------------------------------
-
-    if is_club_cash_text(title):
+    if not os.path.exists(path):
 
         print(
-            f"Skipping Club Cash pseudo-product: "
-            f"{title}"
+            f"Watchlist file not found: {path} - "
+            f"nothing to track."
         )
 
-        return None
+        return watchlist
 
-    # --------------------------------------------------------
-    # Reject unknown products
-    # --------------------------------------------------------
+    try:
 
-    if (
-        not title
-        or title == "Unknown product"
-    ):
+        with open(path, "r", encoding="utf-8-sig") as f:
+            lines = f.readlines()
+
+    except Exception as e:
+
+        print(f"Error reading watchlist file: {e}")
+
+        return watchlist
+
+    seen_ids = set()
+
+    for raw_line in lines:
+
+        line = raw_line.rstrip("\r\n")
+
+        if not line.strip():
+            continue
+
+        m = re.search(
+            r"https?://\S+",
+            line
+        )
+
+        if not m:
+            continue
+
+        url = clean_text(m.group())
+
+        title = clean_text(line[: m.start()])
+
+        id_match = re.search(
+            r"/(\d+)/product-detail",
+            url
+        )
+
+        if not id_match:
+            continue
+
+        pid = id_match.group(1)
+
+        if pid in seen_ids:
+            continue
+
+        seen_ids.add(pid)
+
+        watchlist.append({
+            "id": pid,
+            "title": title or "Unnamed product",
+            "url": url,
+        })
+
+    print(
+        f"Loaded {len(watchlist)} product(s) "
+        f"from {path}"
+    )
+
+    return watchlist
+
+
+# ============================================================
+# BROWSER SETUP
+# ============================================================
+
+def launch_browser(p):
+
+    browser = p.chromium.launch(
+        headless=True,
+        args=[
+            "--no-sandbox",
+            "--disable-setuid-sandbox",
+            "--disable-blink-features=AutomationControlled",
+            "--disable-infobars",
+            "--window-size=1920,1080",
+        ],
+    )
+
+    context = browser.new_context(
+        viewport={"width": 1920, "height": 1080},
+        user_agent=(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/124.0.0.0 Safari/537.36"
+        ),
+        extra_http_headers={"Accept-Language": "en-US,en;q=0.9"},
+    )
+
+    context.add_cookies([
+        {
+            "name": "pcode",
+            "value": PINCODE,
+            "domain": ".firstcry.com",
+            "path": "/",
+        },
+        {
+            "name": "location_pincode",
+            "value": PINCODE,
+            "domain": ".firstcry.com",
+            "path": "/",
+        },
+    ])
+
+    page = context.new_page()
+
+    page.add_init_script(
+        "Object.defineProperty(navigator, 'webdriver', "
+        "{ get: () => undefined });"
+    )
+
+    return browser, context, page
+
+
+# ============================================================
+# PER-PRODUCT PAGE CHECK
+# ============================================================
+
+def check_single_product(page, product, debug=False):
+
+    """
+    Visits ONE product detail page directly and extracts the
+    current price + stock status straight from that page.
+    """
+
+    pid = product["id"]
+    title = product["title"]
+    url = product["url"]
+
+    try:
+
+        page.goto(
+            url,
+            wait_until="domcontentloaded",
+            timeout=45000
+        )
+
+        page.wait_for_timeout(1500)
+
+    except Exception as e:
+
+        print(f"[{pid}] Navigation failed for {title}: {e}")
+
+        return {
+            "id": pid,
+            "title": title,
+            "url": url,
+            "price": None,
+            "status": "Check Failed",
+        }
+
+    try:
+        body_text = page.inner_text("body")
+    except Exception:
+        body_text = ""
+
+    scoped_text = scope_to_buybox(body_text)
+
+    price = extract_price(scoped_text)
+    status = extract_status(scoped_text)
+
+    if debug:
 
         print(
-            "Skipping product with no valid title"
-        )
-
-        return None
-
-    # --------------------------------------------------------
-    # URL
-    # --------------------------------------------------------
-
-    url = raw["href"]
-
-    if not url.startswith("http"):
-
-        url = (
-            "https://www.firstcry.com"
-            + (
-                url
-                if url.startswith("/")
-                else "/" + url
-            )
+            f"\n--- DEBUG scoped text for {title} ---\n"
+            f"{scoped_text[:500]}\n"
+            f"--- end scoped text ---\n"
         )
 
     return {
-
-        "id": raw["id"],
-
+        "id": pid,
         "title": title,
-
         "url": url,
-
         "price": price,
-
         "status": status,
-
     }
 
 
 # ============================================================
-# BROWSER SCRAPER
+# NOTIFICATIONS
 # ============================================================
 
-def fetch_products_via_browser():
-
-    current_data = {}
-
-    diagnostics = {
-        "final_url": "",
-        "title": "",
-        "snippet": "",
-        "status": None,
-    }
-
-    browser = None
-    page = None
-
-    with sync_playwright() as p:
-
-        try:
-
-            browser = p.chromium.launch(
-
-                headless=True,
-
-                args=[
-
-                    "--no-sandbox",
-
-                    "--disable-setuid-sandbox",
-
-                    "--disable-blink-features=AutomationControlled",
-
-                    "--disable-infobars",
-
-                    "--window-size=1920,1080",
-
-                ],
-            )
-
-            context = browser.new_context(
-
-                viewport={
-                    "width": 1920,
-                    "height": 1080
-                },
-
-                user_agent=(
-                    "Mozilla/5.0 "
-                    "(Windows NT 10.0; Win64; x64) "
-                    "AppleWebKit/537.36 "
-                    "(KHTML, like Gecko) "
-                    "Chrome/124.0.0.0 "
-                    "Safari/537.36"
-                ),
-
-                extra_http_headers={
-                    "Accept-Language":
-                    "en-US,en;q=0.9"
-                },
-            )
-
-            page = context.new_page()
-
-            page.add_init_script(
-                """
-                Object.defineProperty(
-                    navigator,
-                    'webdriver',
-                    {
-                        get: () => undefined
-                    }
-                );
-                """
-            )
-
-            # ------------------------------------------------
-            # Pincode cookies
-            # ------------------------------------------------
-
-            context.add_cookies([
-
-                {
-                    "name": "pcode",
-                    "value": PINCODE,
-                    "domain": ".firstcry.com",
-                    "path": "/"
-                },
-
-                {
-                    "name": "location_pincode",
-                    "value": PINCODE,
-                    "domain": ".firstcry.com",
-                    "path": "/"
-                },
-
-            ])
-
-            # ------------------------------------------------
-            # Homepage
-            # ------------------------------------------------
-
-            print(
-                "Loading FirstCry homepage first..."
-            )
-
-            page.goto(
-                "https://www.firstcry.com/",
-                wait_until="domcontentloaded",
-                timeout=60000
-            )
-
-            page.wait_for_timeout(
-                2000
-            )
-
-            # ------------------------------------------------
-            # Target category
-            # ------------------------------------------------
-
-            print(
-                f"Navigating to {TARGET_URL}"
-            )
-
-            res = page.goto(
-                TARGET_URL,
-                wait_until="domcontentloaded",
-                timeout=60000
-            )
-
-            diagnostics["status"] = (
-                res.status
-                if res
-                else None
-            )
-
-            page.wait_for_timeout(
-                3000
-            )
-
-            # ------------------------------------------------
-            # Diagnostics
-            # ------------------------------------------------
-
-            diagnostics["final_url"] = page.url
-
-            diagnostics["title"] = page.title()
-
-            try:
-
-                diagnostics["snippet"] = (
-                    page.inner_text("body")[:600]
-                )
-
-            except Exception:
-
-                diagnostics["snippet"] = ""
-
-            page.screenshot(
-                path=DEBUG_SCREENSHOT
-            )
-
-            # ------------------------------------------------
-            # Load all products
-            # ------------------------------------------------
-
-            load_more_products(
-                page
-            )
-
-            # ------------------------------------------------
-            # Extract cards
-            # ------------------------------------------------
-
-            raw_cards = extract_products_from_page(
-                page
-            )
-
-            print(
-                f"Found {len(raw_cards)} "
-                f"raw product cards after pagination."
-            )
-
-            # ------------------------------------------------
-            # Parse cards
-            # ------------------------------------------------
-
-            for raw in raw_cards:
-
-                parsed = parse_card(
-                    raw
-                )
-
-                # Parser rejected card
-                if parsed is None:
-                    continue
-
-                # No valid price
-                if parsed["price"] is None:
-
-                    print(
-                        f"Skipping product with "
-                        f"no valid price: "
-                        f"{parsed['title']}"
-                    )
-
-                    continue
-
-                # Price outside our tracking range
-                if parsed["price"] > MAX_PRICE:
-
-                    print(
-                        f"Skipping over-budget product: "
-                        f"{parsed['title']} "
-                        f"₹{parsed['price']}"
-                    )
-
-                    continue
-
-                # Reject suspiciously low values.
-                # This protects against Club Cash and
-                # other UI numbers.
-                if parsed["price"] < 50:
-
-                    print(
-                        f"Skipping suspicious price: "
-                        f"{parsed['title']} "
-                        f"₹{parsed['price']}"
-                    )
-
-                    continue
-
-                # ------------------------------------------------
-                # Store valid product
-                # ------------------------------------------------
-
-                current_data[
-                    parsed["id"]
-                ] = {
-
-                    "title":
-                        parsed["title"],
-
-                    "url":
-                        parsed["url"],
-
-                    "price":
-                        parsed["price"],
-
-                    "status":
-                        parsed["status"],
-
-                }
-
-                print(
-                    f"VALID PRODUCT: "
-                    f"{parsed['title']} | "
-                    f"₹{parsed['price']} | "
-                    f"{parsed['status']}"
-                )
-
-            return (
-                current_data,
-                len(raw_cards),
-                diagnostics
-            )
-
-        except Exception as e:
-
-            print(
-                f"Scraper error: {e}"
-            )
-
-            diagnostics["snippet"] = (
-                f"Exception: {e}"
-            )
-
-            try:
-
-                if page is not None:
-
-                    page.screenshot(
-                        path=DEBUG_SCREENSHOT
-                    )
-
-            except Exception:
-
-                pass
-
-            return (
-                current_data,
-                0,
-                diagnostics
-            )
-
-        finally:
-
-            if browser is not None:
-
-                browser.close()
-
-
-# ============================================================
-# MAIN RUN
-# ============================================================
-
-def run():
-
-    cache_exists = os.path.exists(
-        DATA_FILE
+def build_restock_message(item):
+
+    if item.get("price"):
+        price_str = f"₹{item['price']:.0f}"
+    else:
+        price_str = "Price not detected - check listing"
+
+    return (
+        f"🚨🔥 *BACK IN STOCK!* 🔥🚨\n"
+        f"-----------------------------------\n"
+        f"*{item['title']}*\n\n"
+        f"💰 *Price:* {price_str}\n"
+        f"📦 *Status:* {item['status']}\n"
+        f"🕐 *Time:* {now_time_str()} IST\n\n"
+        f"🔗 [BUY NOW]({item['url']})"
     )
 
-    old_data = load_data()
 
-    current_data, raw_hits, diag = (
-        fetch_products_via_browser()
-    )
+def build_daily_summary(log, date_str, watchlist):
 
-    prev_count = len(
-        old_data
-    )
+    todays_log = [
+        entry for entry in log
+        if entry.get("date") == date_str
+    ]
 
-    curr_count = len(
-        current_data
-    )
+    if not todays_log:
 
-    # ========================================================
-    # BROKEN SCRAPE PROTECTION
-    # ========================================================
-
-    if raw_hits < MIN_EXPECTED_HITS:
-
-        msg = (
-
-            f"⚠️ *FirstCry scrape looks broken* "
-            f"({PINCODE})\n"
-
+        return (
+            f"🌙 *Daily Watchlist Summary - {date_str}*\n"
             f"-----------------------------------\n"
-
-            f"Only found *{raw_hits}* "
-            f"product card(s).\n"
-
-            f"Landed on: "
-            f"`{diag['final_url']}`\n"
-
-            f"Page title: "
-            f"{diag['title']}\n"
-
-            f"HTTP status: "
-            f"{diag['status']}\n\n"
-
-            f"Text snippet:\n"
-            f"```\n"
-            f"{diag['snippet'][:400]}"
-            f"\n```\n\n"
-
-            f"Not touching the cache or sending "
-            f"stock alerts this run."
+            f"None of your {len(watchlist)} tracked products "
+            f"came into stock today."
         )
+
+    by_product = {}
+
+    for entry in todays_log:
+        by_product.setdefault(entry["id"], []).append(entry)
+
+    lines = [
+        f"🌙 *Daily Watchlist Summary - {date_str}*",
+        "-----------------------------------",
+        f"{len(by_product)} of {len(watchlist)} tracked "
+        f"product(s) came into stock today:",
+    ]
+
+    for entries in by_product.values():
+
+        title = entries[0]["title"]
+
+        times = ", ".join(e["time"] for e in entries)
+
+        lines.append(
+            f"\n• *{title}*\n"
+            f"  In stock {len(entries)}x -> {times}"
+        )
+
+    return "\n".join(lines)
+
+
+# ============================================================
+# ONE FULL CHECK PASS OVER ALL WATCHLIST PRODUCTS
+# ============================================================
+
+def run_check_pass(page, watchlist, state, log, debug=False):
+
+    """
+    Checks every watchlist product once, in order.
+
+    Mutates `state` (dict: product_id -> last known status) and
+    `log` (list of restock events) in place.
+    """
+
+    for product in watchlist:
+
+        pid = product["id"]
+
+        result = check_single_product(
+            page,
+            product,
+            debug=debug
+        )
+
+        print(
+            f"[{now_str()}] {result['title']} -> "
+            f"{result['status']} "
+            f"(₹{result['price']})"
+        )
+
+        if result["status"] == "Check Failed":
+
+            # Don't touch state on a failed navigation - just
+            # try this product again next cycle.
+            time.sleep(DELAY_BETWEEN_PRODUCTS_SECONDS)
+
+            continue
+
+        prev_status = state.get(pid)
+
+        currently_available = is_available(result["status"])
+
+        was_available_before = (
+            is_available(prev_status) if prev_status else False
+        )
+
+        if currently_available and not was_available_before:
+
+            print(f"RESTOCK: {result['title']}")
+
+            send_telegram_alert(
+                build_restock_message(result)
+            )
+
+            time.sleep(1)  # be gentle with Telegram's rate limits
+
+            log.append({
+                "id": pid,
+                "title": result["title"],
+                "url": result["url"],
+                "price": result["price"],
+                "date": today_str(),
+                "time": now_time_str(),
+            })
+
+        state[pid] = result["status"]
+
+        time.sleep(DELAY_BETWEEN_PRODUCTS_SECONDS)
+
+
+def prune_log(log):
+
+    cutoff = (
+        now_ist() - timedelta(days=LOG_RETENTION_DAYS)
+    ).strftime("%Y-%m-%d")
+
+    return [e for e in log if e.get("date", "") >= cutoff]
+
+
+def maybe_send_daily_summary(watchlist, log, summary_state):
+
+    now = now_ist()
+
+    date_str = now.strftime("%Y-%m-%d")
+
+    cutoff_reached = (
+        (now.hour, now.minute)
+        >= (DAILY_SUMMARY_HOUR, DAILY_SUMMARY_MINUTE)
+    )
+
+    already_sent = summary_state.get("last_sent_date") == date_str
+
+    if cutoff_reached and not already_sent:
+
+        print(f"Sending daily summary for {date_str}")
 
         send_telegram_alert(
-            msg
+            build_daily_summary(log, date_str, watchlist)
         )
 
-        send_telegram_photo(
-            DEBUG_SCREENSHOT,
-            caption=(
-                f"Diagnostic screenshot "
-                f"({PINCODE})"
-            )
-        )
+        summary_state["last_sent_date"] = date_str
+
+
+# ============================================================
+# MAIN LOOP (persistent, checks every CHECK_INTERVAL_SECONDS)
+# ============================================================
+
+def run_forever():
+
+    startup_watchlist = load_watchlist()
+
+    if not startup_watchlist:
+
+        print("No watchlist products loaded - nothing to track.")
 
         return
 
-    # ========================================================
-    # CHANGE TRACKING
-    # ========================================================
+    send_telegram_alert(
+        f"🚀 *Watchlist Tracker Started*\n\n"
+        f"Now checking *{len(startup_watchlist)}* individual "
+        f"product(s) directly, every "
+        f"{CHECK_INTERVAL_SECONDS // 60} minutes.\n"
+        f"Daily summary goes out around "
+        f"{DAILY_SUMMARY_HOUR:02d}:{DAILY_SUMMARY_MINUTE:02d} IST."
+    )
 
-    new_items = []
+    state = load_json(STATE_FILE, {})
+    log = load_json(STOCK_LOG_FILE, [])
+    summary_state = load_json(SUMMARY_STATE_FILE, {})
 
-    restocked_items = []
+    browser = context = page = None
 
-    out_of_stock_items = []
+    with sync_playwright() as p:
 
-    # ========================================================
-    # EXISTING CACHE
-    # ========================================================
+        while True:
 
-    if cache_exists:
+            pass_start = time.time()
 
-        # ----------------------------------------------------
-        # New / restocked products
-        # ----------------------------------------------------
+            try:
 
-        for pid, info in current_data.items():
+                watchlist = load_watchlist()
 
-            price_str = (
-                f"₹{info['price']:.0f}"
-                if info.get("price")
-                else "N/A"
-            )
+                if not watchlist:
 
-            old_status = (
-                old_data
-                .get(pid, {})
-                .get("status")
-            )
+                    print("Watchlist is empty this cycle - skipping.")
 
-            # New product
-            if pid not in old_data:
+                else:
 
-                new_items.append(
+                    if browser is None:
+                        browser, context, page = launch_browser(p)
 
-                    f"• *{info['title']}* "
-                    f"({price_str})\n"
-                    f"  👉 [View Product]"
-                    f"({info['url']})"
+                    run_check_pass(page, watchlist, state, log)
 
-                )
+                    save_json(STATE_FILE, state)
 
-            # Restocked
-            elif (
-                not is_available(old_status)
-                and is_available(info["status"])
-            ):
+                    log = prune_log(log)
 
-                restocked_items.append(
+                    save_json(STOCK_LOG_FILE, log)
 
-                    f"• *{info['title']}* "
-                    f"({price_str})\n"
-                    f"  ⚡ [Buy Now]"
-                    f"({info['url']})"
-
-                )
-
-        # ----------------------------------------------------
-        # Out of stock
-        # ----------------------------------------------------
-
-        for pid, info in old_data.items():
-
-            current_status = (
-                current_data
-                .get(pid, {})
-                .get("status")
-            )
-
-            if (
-                pid not in current_data
-                or not is_available(
-                    current_status
-                )
-            ):
-
-                if is_available(
-                    info.get("status")
-                ):
-
-                    out_of_stock_items.append(
-
-                        f"• *{info['title']}*\n"
-                        f"  🔗 [Product Link]"
-                        f"({info['url']})"
-
+                    maybe_send_daily_summary(
+                        watchlist,
+                        log,
+                        summary_state
                     )
 
-        # ====================================================
-        # TELEGRAM UPDATE
-        # ====================================================
+                    save_json(SUMMARY_STATE_FILE, summary_state)
 
-        if (
-            new_items
-            or restocked_items
-            or out_of_stock_items
-        ):
+            except Exception as e:
 
-            summary_msg = (
+                print(f"Check pass failed: {e}")
 
-                f"📊 *FIRSTCRY STOCK UPDATE* "
-                f"({PINCODE})\n"
-
-                f"-----------------------------------\n"
-
-                f"🔍 *Raw Server Hits:* "
-                f"{raw_hits} items located\n"
-
-                f"📦 *Previously Tracked:* "
-                f"{prev_count} items\n"
-
-                f"📦 *Currently Tracked:* "
-                f"{curr_count} items "
-                f"(< ₹{MAX_PRICE})\n\n"
-
-            )
-
-            # ------------------------------------------------
-            # New
-            # ------------------------------------------------
-
-            if new_items:
-
-                summary_msg += (
-
-                    f"🔥 *NEW ADDITIONS "
-                    f"({len(new_items)}):*\n"
-
-                    + "\n\n".join(
-                        new_items
-                    )
-
-                    + "\n\n"
-
+                send_telegram_alert(
+                    f"⚠️ Watchlist tracker hit an error this "
+                    f"cycle:\n`{e}`\nWill retry next cycle."
                 )
 
-            # ------------------------------------------------
-            # Restocked
-            # ------------------------------------------------
+                try:
 
-            if restocked_items:
+                    if page is not None:
+                        page.screenshot(path=DEBUG_SCREENSHOT)
+                        send_telegram_photo(
+                            DEBUG_SCREENSHOT,
+                            caption="Debug screenshot"
+                        )
 
-                summary_msg += (
+                except Exception:
+                    pass
 
-                    f"⚡ *BACK IN STOCK "
-                    f"({len(restocked_items)}):*\n"
+                try:
 
-                    + "\n\n".join(
-                        restocked_items
-                    )
+                    if browser is not None:
+                        browser.close()
 
-                    + "\n\n"
+                except Exception:
+                    pass
 
-                )
+                browser = context = page = None
 
-            # ------------------------------------------------
-            # OOS
-            # ------------------------------------------------
+            elapsed = time.time() - pass_start
 
-            if out_of_stock_items:
-
-                summary_msg += (
-
-                    f"⚠️ *WENT OUT OF STOCK "
-                    f"({len(out_of_stock_items)}):*\n"
-
-                    + "\n\n".join(
-                        out_of_stock_items
-                    )
-
-                )
-
-            send_telegram_alert(
-                summary_msg
+            sleep_time = max(
+                0,
+                CHECK_INTERVAL_SECONDS - elapsed
             )
 
-        else:
-
-            send_telegram_alert(
-
-                f"✅ *FirstCry Check Completed* "
-                f"({PINCODE})\n\n"
-
-                f"• *Raw Server Hits:* "
-                f"{raw_hits} items located\n"
-
-                f"• *Previous Count:* "
-                f"{prev_count} items\n"
-
-                f"• *Current Filtered Count:* "
-                f"{curr_count} items "
-                f"(< ₹{MAX_PRICE})\n"
-
-                f"• *Status:* "
-                f"No stock changes detected."
-
+            print(
+                f"Cycle took {elapsed:.1f}s, "
+                f"sleeping {sleep_time:.1f}s "
+                f"(next cycle ~{CHECK_INTERVAL_SECONDS/60:.0f} "
+                f"min after this one started)"
             )
 
-    # ========================================================
-    # FIRST RUN
-    # ========================================================
-
-    else:
-
-        send_telegram_alert(
-
-            f"🚀 *FirstCry Tracker Initialized!*\n\n"
-
-            f"Located *{raw_hits}* raw items "
-            f"on page.\n"
-
-            f"Now monitoring *{curr_count}* "
-            f"actual products "
-            f"(< ₹{MAX_PRICE}) "
-            f"for Pincode `{PINCODE}`."
-
-        )
-
-    # ========================================================
-    # SAVE CLEAN CACHE
-    # ========================================================
-
-    if current_data:
-
-        save_data(
-            current_data
-        )
+            time.sleep(sleep_time)
 
 
 # ============================================================
-# START
+# ONE-OFF / DEBUG MODES
+# ============================================================
+
+def run_once(debug=False):
+
+    watchlist = load_watchlist()
+
+    if not watchlist:
+        print("No watchlist products loaded.")
+        return
+
+    state = load_json(STATE_FILE, {})
+    log = load_json(STOCK_LOG_FILE, [])
+
+    with sync_playwright() as p:
+
+        browser, context, page = launch_browser(p)
+
+        try:
+            run_check_pass(page, watchlist, state, log, debug=debug)
+        finally:
+            browser.close()
+
+    save_json(STATE_FILE, state)
+    save_json(STOCK_LOG_FILE, log)
+
+    print("\n--- Single pass complete ---")
+
+    for product in watchlist:
+        pid = product["id"]
+        print(f"{product['title']}: {state.get(pid)}")
+
+
+def preview_summary():
+
+    watchlist = load_watchlist()
+    log = load_json(STOCK_LOG_FILE, [])
+
+    print(
+        build_daily_summary(
+            log,
+            today_str(),
+            watchlist
+        )
+    )
+
+
+# ============================================================
+# ENTRY POINT
+#
+#   python3 scraper.py              -> run forever (5-min loop)
+#   python3 scraper.py --once       -> single check pass, then exit
+#   python3 scraper.py --once --debug -> single pass + page-text dump
+#   python3 scraper.py --summary-test -> preview today's summary now
 # ============================================================
 
 if __name__ == "__main__":
 
-    run()
+    args = sys.argv[1:]
+
+    if "--summary-test" in args:
+        preview_summary()
+    elif "--once" in args:
+        run_once(debug="--debug" in args)
+    else:
+        run_forever()
