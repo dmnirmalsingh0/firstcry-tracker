@@ -339,6 +339,7 @@ def is_available(status):
         "Out of Stock",
         "Unknown",
         "Check Failed",
+        "Redirected/Delisted",
     )
 
 
@@ -534,6 +535,37 @@ def check_single_product(page, product, debug=False):
             "status": "Check Failed",
         }
 
+    # FirstCry sometimes silently redirects a delisted or
+    # renamed product's URL to a completely different product.
+    # If the page we landed on isn't the one we asked for,
+    # nothing on it belongs to this product - reading its price
+    # or stock status would misattribute someone else's listing
+    # to this one (which is exactly what caused a false restock
+    # alert here before this check existed).
+    final_url = page.url
+
+    final_id_match = re.search(
+        r"/(\d+)/product-detail",
+        final_url
+    )
+
+    final_id = final_id_match.group(1) if final_id_match else None
+
+    if final_id and final_id != pid:
+
+        print(
+            f"[{pid}] Redirected to a different product "
+            f"({final_id}) - listing may be delisted: {title}"
+        )
+
+        return {
+            "id": pid,
+            "title": title,
+            "url": url,
+            "price": None,
+            "status": "Redirected/Delisted",
+        }
+
     try:
         body_text = page.inner_text("body")
     except Exception:
@@ -663,6 +695,36 @@ def run_check_pass(page, watchlist, state, log, debug=False):
             continue
 
         prev_status = state.get(pid)
+
+        if result["status"] == "Redirected/Delisted":
+
+            # Only notify the FIRST time this is detected for a
+            # given product, not every single cycle - the URL
+            # will keep redirecting until the user fixes it in
+            # Products.txt, so repeating this every 5 minutes
+            # would just be noise.
+            if prev_status != "Redirected/Delisted":
+
+                print(f"REDIRECT DETECTED: {result['title']}")
+
+                send_telegram_alert(
+                    f"⚠️ *Watchlist URL may be outdated*\n\n"
+                    f"*{result['title']}*\n"
+                    f"This product's link is redirecting to a "
+                    f"different item on FirstCry - it may have "
+                    f"been delisted or replaced. Stock checks "
+                    f"for it will be skipped until you update "
+                    f"the URL in Products.txt.\n\n"
+                    f"🔗 {result['url']}"
+                )
+
+                time.sleep(1)
+
+            state[pid] = result["status"]
+
+            time.sleep(DELAY_BETWEEN_PRODUCTS_SECONDS)
+
+            continue
 
         currently_available = is_available(result["status"])
 
