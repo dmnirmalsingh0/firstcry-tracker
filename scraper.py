@@ -221,34 +221,49 @@ def clean_text(text):
     return text.strip()
 
 
-def scope_to_buybox(body_text):
+def find_title_anchor(body_text, title):
 
     """
-    A full product-detail page contains a lot of navigation,
-    recommendations, and reviews before/after the actual price
-    and stock info. This narrows the text down to a window
-    around the first price/stock marker on the page, so price
-    and status parsing aren't thrown off by unrelated "you may
-    also like" prices further down the page.
+    Finds where the product's OWN title appears on the page.
+
+    This is a far more reliable anchor for price extraction
+    than "the first ₹ or ADD TO CART on the page" - that generic
+    marker can belong to any unrelated product shown elsewhere
+    (recommendations, recently-viewed strips), which is exactly
+    what leaked a wrong price through before this existed. The
+    product's title reliably sits right next to its own price on
+    any real product-detail page, and normally appears near the
+    top (its own H1/breadcrumb) - well before any unrelated
+    "you may also like" section further down.
+
+    Tries a few prefix lengths (most specific first) in case the
+    live page renders the title slightly differently than
+    Products.txt.
     """
 
-    if not body_text:
-        return ""
+    if not title:
+        return None
 
-    anchor = re.search(
-        r"₹|MRP|ADD TO CART|OUT OF STOCK|NOTIFY ME",
-        body_text,
-        re.I
-    )
+    words = re.findall(r"\w+", title)
 
-    if not anchor:
-        return body_text[:6000]
+    if len(words) < 4:
+        return None
 
-    start = max(0, anchor.start() - 300)
+    for n in (6, 5, 4):
 
-    end = anchor.start() + 4000
+        if len(words) < n:
+            continue
 
-    return body_text[start:end]
+        pattern = r"\W*".join(
+            re.escape(w) for w in words[:n]
+        )
+
+        match = re.search(pattern, body_text, re.I)
+
+        if match:
+            return match
+
+    return None
 
 
 def extract_price(text):
@@ -258,7 +273,7 @@ def extract_price(text):
 
     # Drop MRP-labelled amounts first, so the (usually lower)
     # actual selling price isn't shadowed by the struck-through
-    # original price when both appear in the scoped text.
+    # original price when both appear in the text.
     text = re.sub(
         r"MRP\s*:?\s*₹\s*[\d,]+(?:\.\d+)?",
         " ",
@@ -287,7 +302,14 @@ def extract_price(text):
             except ValueError:
                 continue
 
-            if value >= 1:
+            # This scans the WHOLE page now, not just a window
+            # around the buy-box, so bound candidates to a sane
+            # range for a die-cast toy car. This filters out
+            # unrelated figures elsewhere on the page (free
+            # shipping thresholds, loyalty point values, other
+            # products in a "you may also like" strip) without
+            # relying on guessing where the real buy-box sits.
+            if 20 <= value <= 8000:
                 candidates.append(value)
 
     if not candidates:
@@ -571,17 +593,38 @@ def check_single_product(page, product, debug=False):
     except Exception:
         body_text = ""
 
-    scoped_text = scope_to_buybox(body_text)
+    # Status is checked against the FULL page text, not a
+    # scoped window. A window anchored on "the first ₹ or ADD
+    # TO CART" is a guess at where FirstCry's real buy-box sits,
+    # and if that guess is wrong, a genuine "Out of Stock" or
+    # "not deliverable at this pincode" banner can fall outside
+    # the window entirely - which is exactly what caused a false
+    # "In Stock" alert on an undeliverable item. Missing a real
+    # negative signal is worse here than a rare false one from
+    # unrelated page text, so scan everything.
+    status = extract_status(body_text)
 
-    price = extract_price(scoped_text)
-    status = extract_status(scoped_text)
+    # For price, narrow to a window around the product's own
+    # title if we can find it - this avoids picking up an
+    # unrelated product's price from elsewhere on the page. If
+    # the title can't be located at all, report no price rather
+    # than risk scanning the whole page and grabbing something
+    # that belongs to a different product.
+    title_anchor = find_title_anchor(body_text, title)
+
+    if title_anchor:
+        window_start = max(0, title_anchor.start() - 200)
+        window_end = title_anchor.start() + 3000
+        price = extract_price(body_text[window_start:window_end])
+    else:
+        price = None
 
     if debug:
 
         print(
-            f"\n--- DEBUG scoped text for {title} ---\n"
-            f"{scoped_text[:500]}\n"
-            f"--- end scoped text ---\n"
+            f"\n--- DEBUG page text for {title} ---\n"
+            f"{body_text[:1500]}\n"
+            f"--- end page text ---\n"
         )
 
     return {
