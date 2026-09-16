@@ -320,6 +320,84 @@ def extract_price(text):
     return min(candidates)
 
 
+def check_add_to_cart_disabled(page):
+
+    """
+    Finds the element containing "ADD TO CART" (or similar) and
+    checks whether it's actually disabled/greyed-out, rather than
+    just present as text.
+
+    Text extraction alone cannot tell a live "ADD TO CART" button
+    apart from a disabled one - the literal wording is identical
+    either way. That's exactly what let an undeliverable-to-this-
+    pincode item through as a false "In Stock" when the site
+    disables the button without adding any explanatory banner
+    text. The DOM knows the difference even when the text doesn't.
+
+    Checks several independent signals, since the real markup
+    can't be inspected from here: the standard `disabled`
+    property, `aria-disabled`, a class name suggesting a disabled
+    state, low opacity (the visual "greyed out" look), and
+    pointer-events being blocked.
+
+    Returns True (looks disabled), False (looks enabled/live), or
+    None if no matching button-like element could be found at all
+    - in which case the caller should fall back to text alone
+    rather than guess.
+    """
+
+    try:
+
+        return page.evaluate(
+            """
+            () => {
+                const candidates = Array.from(
+                    document.querySelectorAll('button, a, div, span, input')
+                );
+
+                const target = candidates.find(el => {
+                    const t = (el.textContent || '').trim();
+                    return t.length > 0 && t.length < 40 &&
+                        /add\\s*to\\s*cart|add\\s*to\\s*bag/i.test(t);
+                });
+
+                if (!target) {
+                    return null;
+                }
+
+                const style = window.getComputedStyle(target);
+
+                const classAttr = (
+                    target.className && target.className.toString
+                        ? target.className.toString()
+                        : ''
+                ).toLowerCase();
+
+                const attrDisabled = (
+                    target.disabled === true ||
+                    target.getAttribute('aria-disabled') === 'true' ||
+                    target.getAttribute('disabled') !== null ||
+                    classAttr.indexOf('disab') !== -1
+                );
+
+                const looksGreyedOut = (
+                    parseFloat(style.opacity) < 0.7 ||
+                    style.pointerEvents === 'none' ||
+                    style.cursor === 'not-allowed'
+                );
+
+                return attrDisabled || looksGreyedOut;
+            }
+            """
+        )
+
+    except Exception as e:
+
+        print(f"Could not evaluate ADD TO CART button state: {e}")
+
+        return None
+
+
 def extract_status(text):
 
     if not text:
@@ -603,6 +681,26 @@ def check_single_product(page, product, debug=False):
     # negative signal is worse here than a rare false one from
     # unrelated page text, so scan everything.
     status = extract_status(body_text)
+
+    # Text alone says "In Stock" whenever the words "ADD TO
+    # CART" appear anywhere on the page - true whether the
+    # button is actually clickable or greyed out and disabled.
+    # Check the real element too, and only let it downgrade an
+    # "In Stock" reading (never upgrade one) - if it can't find
+    # the button at all, trust the text result as before.
+    if status == "In Stock":
+
+        button_disabled = check_add_to_cart_disabled(page)
+
+        if button_disabled is True:
+
+            print(
+                f"[{pid}] ADD TO CART text present but the "
+                f"button itself is disabled - overriding to "
+                f"Out of Stock: {title}"
+            )
+
+            status = "Out of Stock"
 
     # For price, narrow to a window around the product's own
     # title if we can find it - this avoids picking up an
