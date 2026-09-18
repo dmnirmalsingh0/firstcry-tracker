@@ -11,6 +11,12 @@
     "price": null,
     "status": "In Stock"
   },
+  "22601081": {
+    "title": "?",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-diecast-toy-car-formula-free-wheel-model-with-smooth-rolling-wheels-pack-of-5-multicolor/22601081/product-detail",
+    "price": null,
+    "status": "In Stock"
+  },
   "24314338": {
     "title": "?",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-nightburnerz-diecast-toy-car-pack-of-5-multicolor/24314338/product-detail",
@@ -68,6 +74,12 @@
   "21993930": {
     "title": "?",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-stunt-tracks-rapid-launch-cyclone-track-set-and-1-64-scale-die-cast-toy-car-multicolor/21993930/product-detail",
+    "price": null,
+    "status": "In Stock"
+  },
+  "24342826": {
+    "title": "?",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-die-cast-free-wheel-1995-mitsubishi-eclipse-car-grey/24342826/product-detail",
     "price": null,
     "status": "In Stock"
   },
@@ -137,28 +149,10 @@
     "price": null,
     "status": "In Stock"
   },
-  "23076124": {
-    "title": "Hot Wheels Mach Speeder (158/250) Die Cast Free Wheel Toy Car - Maroon",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-mach-speeder-158-250-die-cast-free-wheel-toy-car-maroon/23076124/product-detail",
-    "price": 171.84,
-    "status": "Low Stock (1 left)"
-  },
-  "23076121": {
-    "title": "?",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-mach-speeder-158-250-die-cast-free-wheel-toy-car-maroon/23076121/product-detail",
-    "price": null,
-    "status": "In Stock"
-  },
-  "24194176": {
-    "title": "?",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-5-pack-toy-cars-1-64-scale-die-cast-free-wheel-batman-super-villains-silver-series-multicolor/24194176/product-detail",
-    "price": null,
-    "status": "In Stock"
-  },
   "24108016": {
     "title": "Hot Wheels Motor Show Die Cast Free Wheel Toy Car Pack of 5 - Multcolor",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-die-cast-free-wheel-vehicle-toys-in-1-64-scale-pack-of-2-red/24108016/product-detail?ref2=brand_listing",
-    "price": 1.0,
+    "price": 2.0,
     "status": "Low Stock (1 left)"
   }
 }
