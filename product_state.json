@@ -17,12 +17,6 @@
     "price": null,
     "status": "In Stock"
   },
-  "24007870": {
-    "title": "?",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-2019-ford-ranger-raptor-diecast-model-car-grey/24007870/product-detail",
-    "price": null,
-    "status": "In Stock"
-  },
   "22912945": {
     "title": "?",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-premium-legends-tour-vehcile-die-cast-free-wheel-car-pack-of-2-white/22912945/product-detail",
@@ -155,10 +149,16 @@
     "price": null,
     "status": "In Stock"
   },
+  "24194176": {
+    "title": "?",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-5-pack-toy-cars-1-64-scale-die-cast-free-wheel-batman-super-villains-silver-series-multicolor/24194176/product-detail",
+    "price": null,
+    "status": "In Stock"
+  },
   "24108016": {
     "title": "Hot Wheels Motor Show Die Cast Free Wheel Toy Car Pack of 5 - Multcolor",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-die-cast-free-wheel-vehicle-toys-in-1-64-scale-pack-of-2-red/24108016/product-detail?ref2=brand_listing",
-    "price": 2.0,
+    "price": 1.0,
     "status": "Low Stock (1 left)"
   }
 }
