@@ -974,5 +974,21 @@
     "price": null,
     "date": "2026-09-19",
     "time": "12:06 AM"
+  },
+  {
+    "id": "24473514",
+    "title": "Hot Wheels",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-68-mercury-comet-cyclone-die-cast-toy-car-white/24473514/product-detail",
+    "price": 179.0,
+    "date": "2026-09-19",
+    "time": "12:44 AM"
+  },
+  {
+    "id": "24473513",
+    "title": "?",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-68-mercury-comet-cyclone-die-cast-toy-car-white/24473513/product-detail",
+    "price": null,
+    "date": "2026-09-19",
+    "time": "12:44 AM"
   }
 ]
