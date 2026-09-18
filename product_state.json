@@ -47,6 +47,12 @@
     "price": null,
     "status": "In Stock"
   },
+  "23700379": {
+    "title": "?",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-streets-of-jpn-die-cast-free-wheel-toy-car-pack-of-6-multicolor/23700379/product-detail",
+    "price": null,
+    "status": "In Stock"
+  },
   "23700380": {
     "title": "?",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-lgnds-die-cast-free-wheel-toy-car-pack-of-6-multicolor/23700380/product-detail",
@@ -83,6 +89,18 @@
     "price": null,
     "status": "In Stock"
   },
+  "23074619": {
+    "title": "Hot Wheels Free Wheel Die Cast High-Tail Chaser (47/250) Toy Car - Grey/T. Blue",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-free-wheel-die-cast-high-tail-chaser-47-250-toy-car-grey-t-blue/23074619/product-detail",
+    "price": 171.84,
+    "status": "In Stock"
+  },
+  "23074883": {
+    "title": "?",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-free-wheel-die-cast-high-tail-chaser-47-250-toy-car-grey-t-blue/23074883/product-detail",
+    "price": null,
+    "status": "In Stock"
+  },
   "24475499": {
     "title": "Hot Wheels Ferrari 12 Cilindri Die-Cast Toy Car - Blue",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-ferrari-12-cilindri-die-cast-toy-car-blue/24475499/product-detail",
@@ -96,8 +114,14 @@
     "status": "In Stock"
   },
   "24473514": {
-    "title": "?",
+    "title": "Hot Wheels",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-68-mercury-comet-cyclone-die-cast-toy-car-white/24473514/product-detail",
+    "price": 179.0,
+    "status": "In Stock"
+  },
+  "24473513": {
+    "title": "?",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-68-mercury-comet-cyclone-die-cast-toy-car-white/24473513/product-detail",
     "price": null,
     "status": "In Stock"
   },
@@ -131,22 +155,10 @@
     "price": null,
     "status": "In Stock"
   },
-  "24194176": {
-    "title": "?",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-5-pack-toy-cars-1-64-scale-die-cast-free-wheel-batman-super-villains-silver-series-multicolor/24194176/product-detail",
-    "price": null,
-    "status": "In Stock"
-  },
-  "22277228": {
-    "title": "?",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-track-creator-starter-pack-with-1-64-scale-die-cast-toy-vehicle-orange/22277228/product-detail",
-    "price": null,
-    "status": "In Stock"
-  },
   "24108016": {
     "title": "Hot Wheels Motor Show Die Cast Free Wheel Toy Car Pack of 5 - Multcolor",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-die-cast-free-wheel-vehicle-toys-in-1-64-scale-pack-of-2-red/24108016/product-detail?ref2=brand_listing",
-    "price": 1.0,
+    "price": 2.0,
     "status": "Low Stock (1 left)"
   }
 }
