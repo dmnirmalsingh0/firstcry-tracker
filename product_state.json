@@ -45,7 +45,7 @@
     "title": "Hot Wheels Porsche Carrera Die Cast Free Wheel Toy Car - Red",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-porsche-carrera-die-cast-free-wheel-toy-car-red/24472665/product-detail",
     "price": 179.0,
-    "status": "In Stock"
+    "status": "Low Stock (1 left)"
   },
   "24473028": {
     "title": "?",
@@ -71,11 +71,23 @@
     "price": null,
     "status": "In Stock"
   },
+  "24473731": {
+    "title": "Hot Wheels 1970 Custom Plymouth Road Runner Die-Cast Toy Car - Orange",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-1970-custom-plymouth-road-runner-die-cast-toy-car-orange/24473731/product-detail",
+    "price": 179.0,
+    "status": "Low Stock (1 left)"
+  },
+  "24473512": {
+    "title": "?",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-68-mercury-cougar-die-cast-toy-car-purple/24473512/product-detail",
+    "price": null,
+    "status": "In Stock"
+  },
   "24473732": {
     "title": "Hot Wheels Ferrari 12 Cilindri Die-Cast Toy Car -Blue",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-ferrari-12-cilindri-die-cast-toy-car-blue/24473732/product-detail",
     "price": 179.0,
-    "status": "In Stock"
+    "status": "Low Stock (3 left)"
   },
   "24475217": {
     "title": "?",
@@ -86,18 +98,6 @@
   "22598187": {
     "title": "?",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-diecast-toy-car-mud-studs-free-wheel-model-with-smooth-rolling-wheels-pack-of-5-multicolor/22598187/product-detail",
-    "price": null,
-    "status": "In Stock"
-  },
-  "24473516": {
-    "title": "Hot Wheels Mini Jcw Electric Die-Cast Toy Car - Light Green",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-mini-jcw-electric-die-cast-toy-car-light-green/24473516/product-detail",
-    "price": 179.0,
-    "status": "In Stock"
-  },
-  "24473512": {
-    "title": "?",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-68-mercury-cougar-die-cast-toy-car-purple/24473512/product-detail",
     "price": null,
     "status": "In Stock"
   },
@@ -147,12 +147,12 @@
     "title": "Hot Wheels Ferrari 12 Cilindri Die-Cast Toy Car -Purple",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-ferrari-12-cilindri-die-cast-toy-car-purple/24475206/product-detail",
     "price": 179.0,
-    "status": "In Stock"
+    "status": "Low Stock (1 left)"
   },
   "24108016": {
     "title": "Hot Wheels NIGHTBURNERZ Diecast Toy Car Pack of 5 - Multicolor",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-die-cast-free-wheel-vehicle-toys-in-1-64-scale-pack-of-2-red/24108016/product-detail?ref2=brand_listing",
     "price": 2.0,
-    "status": "Low Stock (1 left)"
+    "status": "Low Stock (3 left)"
   }
 }
