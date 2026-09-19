@@ -53,6 +53,12 @@
     "price": null,
     "status": "In Stock"
   },
+  "23700379": {
+    "title": "?",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-streets-of-jpn-die-cast-free-wheel-toy-car-pack-of-6-multicolor/23700379/product-detail",
+    "price": null,
+    "status": "In Stock"
+  },
   "23700380": {
     "title": "?",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-lgnds-die-cast-free-wheel-toy-car-pack-of-6-multicolor/23700380/product-detail",
@@ -119,9 +125,21 @@
     "price": 171.84,
     "status": "Low Stock (1 left)"
   },
-  "23076121": {
+  "23076123": {
     "title": "?",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-mach-speeder-158-250-die-cast-free-wheel-toy-car-maroon/23076121/product-detail",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-mach-speeder-158-250-die-cast-free-wheel-toy-car-maroon/23076123/product-detail",
+    "price": null,
+    "status": "In Stock"
+  },
+  "23075650": {
+    "title": "Hot Wheels Dino 206 GT (150/250) Die Cast Toy Car - Red",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-dino-206-gt-150-250-die-cast-toy-car-red/23075650/product-detail",
+    "price": 157.52,
+    "status": "Low Stock (1 left)"
+  },
+  "23075651": {
+    "title": "?",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-dino-206-gt-150-250-die-cast-toy-car-red/23075651/product-detail",
     "price": null,
     "status": "In Stock"
   },
@@ -131,22 +149,10 @@
     "price": null,
     "status": "In Stock"
   },
-  "24194176": {
-    "title": "?",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-5-pack-toy-cars-1-64-scale-die-cast-free-wheel-batman-super-villains-silver-series-multicolor/24194176/product-detail",
-    "price": null,
-    "status": "In Stock"
-  },
-  "22277228": {
-    "title": "?",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-track-creator-starter-pack-with-1-64-scale-die-cast-toy-vehicle-orange/22277228/product-detail",
-    "price": null,
-    "status": "In Stock"
-  },
   "24108016": {
     "title": "Hot Wheels Color Shifters Bat mobile Toy Car - Purple",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-die-cast-free-wheel-vehicle-toys-in-1-64-scale-pack-of-2-red/24108016/product-detail?ref2=brand_listing",
-    "price": 1.0,
+    "price": 2.0,
     "status": "Low Stock (2 left)"
   }
 }
