@@ -71,9 +71,9 @@
     "price": 179.0,
     "status": "In Stock"
   },
-  "24475217": {
+  "24475139": {
     "title": "?",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-ferrari-12-cilindri-die-cast-toy-car-beige/24475217/product-detail",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-ferrari-12-cilindri-die-cast-toy-car-metallic-green/24475139/product-detail",
     "price": null,
     "status": "In Stock"
   },
@@ -89,6 +89,18 @@
     "price": null,
     "status": "In Stock"
   },
+  "24473516": {
+    "title": "Hot Wheels Mini Jcw Electric Die-Cast Toy Car - Light Green",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-mini-jcw-electric-die-cast-toy-car-light-green/24473516/product-detail",
+    "price": 179.0,
+    "status": "In Stock"
+  },
+  "24473513": {
+    "title": "?",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-x-cceleron-die-cast-toy-car-grey/24473513/product-detail",
+    "price": null,
+    "status": "In Stock"
+  },
   "21993930": {
     "title": "?",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-stunt-tracks-rapid-launch-cyclone-track-set-and-1-64-scale-die-cast-toy-car-multicolor/21993930/product-detail",
@@ -101,28 +113,34 @@
     "price": null,
     "status": "In Stock"
   },
+  "24476471": {
+    "title": "Hot Wheels Mcmurtry Spirling Die Cast Car #25/250 -Dark Green",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-mcmurtry-spirling-die-cast-car-25-250-dark-green/24476471/product-detail",
+    "price": 179.0,
+    "status": "In Stock"
+  },
+  "24476799": {
+    "title": "?",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-mcmurtry-spirling-die-cast-car-25-250-dark-green/24476799/product-detail",
+    "price": null,
+    "status": "In Stock"
+  },
   "24473723": {
     "title": "Hot Wheels X-Cceleron Die-Cast Toy Car - Grey",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-x-cceleron-die-cast-toy-car-grey/24473723/product-detail",
     "price": 179.0,
     "status": "In Stock"
   },
-  "24473513": {
-    "title": "?",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-x-cceleron-die-cast-toy-car-grey/24473513/product-detail",
-    "price": null,
+  "24475737": {
+    "title": "Hot Wheels Ferrari 12 Cilindri Die-Cast Toy Car - Blue",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-ferrari-12-cilindri-die-cast-toy-car-blue/24475737/product-detail",
+    "price": 179.0,
     "status": "In Stock"
   },
   "24476003": {
     "title": "Hot Wheels Ferrari 12 Cilindri Die-Cast Toy Car-Metallic green",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-ferrari-12-cilindri-die-cast-toy-car-metallic-green/24476003/product-detail",
     "price": 179.0,
-    "status": "In Stock"
-  },
-  "24475139": {
-    "title": "?",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-ferrari-12-cilindri-die-cast-toy-car-metallic-green/24475139/product-detail",
-    "price": null,
     "status": "In Stock"
   },
   "24313540": {
@@ -137,34 +155,10 @@
     "price": null,
     "status": "In Stock"
   },
-  "23076124": {
-    "title": "Hot Wheels Mach Speeder (158/250) Die Cast Free Wheel Toy Car - Maroon",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-mach-speeder-158-250-die-cast-free-wheel-toy-car-maroon/23076124/product-detail",
-    "price": 171.84,
-    "status": "Low Stock (1 left)"
-  },
-  "23076121": {
-    "title": "?",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-mach-speeder-158-250-die-cast-free-wheel-toy-car-maroon/23076121/product-detail",
-    "price": null,
-    "status": "In Stock"
-  },
-  "14932243": {
-    "title": "?",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-track-set-with-2-loops-and-1-hot-wheels-car-multicolour/14932243/product-detail",
-    "price": null,
-    "status": "In Stock"
-  },
-  "24194176": {
-    "title": "?",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-5-pack-toy-cars-1-64-scale-die-cast-free-wheel-batman-super-villains-silver-series-multicolor/24194176/product-detail",
-    "price": null,
-    "status": "In Stock"
-  },
   "24108016": {
     "title": "Hot Wheels NIGHTBURNERZ Diecast Toy Car Pack of 5 - Multicolor",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-die-cast-free-wheel-vehicle-toys-in-1-64-scale-pack-of-2-red/24108016/product-detail?ref2=brand_listing",
-    "price": 1.0,
+    "price": 2.0,
     "status": "Low Stock (1 left)"
   }
 }
