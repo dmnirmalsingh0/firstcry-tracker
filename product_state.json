@@ -101,18 +101,6 @@
     "price": null,
     "status": "In Stock"
   },
-  "24248200": {
-    "title": "Hot Wheels 70 Buick GSX Die-Cast Free Wheel Toy Car (183/250) - Gold",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-70-buick-gsx-die-cast-free-wheel-toy-car-183-250-gold/24248200/product-detail",
-    "price": 157.52,
-    "status": "Low Stock (1 left)"
-  },
-  "21581983": {
-    "title": "?",
-    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-70-buick-gsx-die-cast-free-wheel-toy-car-183-250-gold/21581983/product-detail",
-    "price": null,
-    "status": "In Stock"
-  },
   "24504538": {
     "title": "Hot Wheels Die Cast Free Wheel Vehicle Toys JLG17-JA10 Pack of 2 - Silver & Maroon",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-die-cast-free-wheel-vehicle-toys-jlg17-ja10-pack-of-2-silver-and-maroon/24504538/product-detail",
@@ -155,10 +143,16 @@
     "price": null,
     "status": "In Stock"
   },
+  "24194176": {
+    "title": "?",
+    "url": "https://www.firstcry.com/hot-wheels/hot-wheels-5-pack-toy-cars-1-64-scale-die-cast-free-wheel-batman-super-villains-silver-series-multicolor/24194176/product-detail",
+    "price": null,
+    "status": "In Stock"
+  },
   "24108016": {
     "title": "Hot Wheels NIGHTBURNERZ Diecast Toy Car Pack of 5 - Multicolor",
     "url": "https://www.firstcry.com/hot-wheels/hot-wheels-die-cast-free-wheel-vehicle-toys-in-1-64-scale-pack-of-2-red/24108016/product-detail?ref2=brand_listing",
-    "price": 2.0,
+    "price": 1.0,
     "status": "Low Stock (1 left)"
   }
 }
