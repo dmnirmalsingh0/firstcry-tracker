@@ -36,10 +36,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-          cache: pip
 
       - name: Install Playwright (Python package only)
-        run: pip install -r requirements.txt
+        run: pip install "playwright>=1.48,<2"
 
       # GitHub's Ubuntu runners already ship Google Chrome, so there is no
       # browser download and no apt install on a normal run (this was most of
