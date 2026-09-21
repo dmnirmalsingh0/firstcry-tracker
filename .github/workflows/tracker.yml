@@ -1,105 +1,106 @@
-name: FirstCry Stock Checker
+name: FirstCry Priority Stock Checker
 
 on:
   schedule:
-    # Best-effort every 5 minutes. GitHub Actions cron is NOT
-    # guaranteed to fire exactly on time -- during busy periods
-    # it can slip by 10-20+ minutes. That's fine here since the
-    # script only reacts to whatever's true when it happens to run.
-    - cron: '*/5 * * * *'
-  workflow_dispatch: # Allows manual trigger from Actions tab
+    # GitHub's minimum is every 5 min, and it can slip when GitHub is busy.
+    # Minutes are offset so nothing fires on :00 (the most delayed moment).
+    - cron: '3,8,13,18,23,28,33,38,43,48,53,58 * * * *'
+  workflow_dispatch:
+    inputs:
+      test_alert:
+        description: 'Send a sample Telegram alert and stop'
+        type: boolean
+        default: false
+      debug:
+        description: 'Screenshot every product (uploaded as an artifact)'
+        type: boolean
+        default: false
+
+# Never two runs at once; a waiting run is kept, never cancelled mid-alert.
+concurrency:
+  group: firstcry-priority
+  cancel-in-progress: false
+
+permissions:
+  contents: write
 
 jobs:
-  scrape:
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: write
-
-    concurrency:
-      group: firstcry-stock-checker
-      cancel-in-progress: false
+  check:
+    runs-on: ubuntu-24.04
+    # Safety net: a hung browser can never burn your free minutes.
+    timeout-minutes: 4
 
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
+          python-version: '3.12'
+          cache: pip
 
-      - name: Install Dependencies
+      - name: Install Playwright (Python package only)
+        run: pip install -r requirements.txt
+
+      # GitHub's Ubuntu runners already ship Google Chrome, so there is no
+      # browser download and no apt install on a normal run (this was most of
+      # the old run time). Bundled Chromium is only installed if Chrome is gone.
+      - name: Browser
         run: |
-          python -m pip install --upgrade pip
-          pip install requests playwright
-          python -m playwright install --with-deps chromium
+          if [ -x /opt/google/chrome/chrome ]; then
+            echo "Using the runner's preinstalled Google Chrome"
+          else
+            python -m playwright install --with-deps chromium
+          fi
 
-      # --once does a single pass over all watchlist products and
-      # exits -- this is the mode that actually fits a scheduled
-      # Actions run. Running the script with no args would start
-      # the infinite 5-minute loop and just get killed by the job
-      # timeout without ever committing state back.
-      - name: Run Stock Checker (single pass)
+      - name: Check stock
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python scraper.py --once
+        run: |
+          ARGS=""
+          if [ "${{ inputs.test_alert }}" = "true" ]; then ARGS="$ARGS --test-alert"; fi
+          if [ "${{ inputs.debug }}" = "true" ]; then ARGS="$ARGS --debug"; fi
+          python scraper.py $ARGS
 
-      # Uploads whatever Playwright actually saw, even if the script
-      # errors out above -- this is the fastest way to tell
-      # "blocked/captcha" apart from "markup changed" apart from
-      # "genuinely nothing in stock".
-      - name: Upload debug screenshot
-        if: always()
+      # Only runs when a screenshot exists (a page was unreadable, or debug=true).
+      - name: Upload screenshots
+        if: ${{ always() && hashFiles('debug/*') != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: debug-screenshot
-          path: debug_screenshot.png
-          if-no-files-found: ignore
-          retention-days: 3
+          name: debug-screenshots
+          path: debug/
+          retention-days: 2
 
-      # Persists the tracker's memory between runs: last known
-      # status per product (for restock detection), the log of
-      # today's restock events (for the daily summary), and which
-      # dates have already had a summary sent.
-      #
-      # These are auto-generated JSON files with no meaningful
-      # line-by-line merge semantics -- if two runs' commits ever
-      # diverge, the fix is "take the latest snapshot", not a
-      # careful rebase. `git pull --rebase` can hit a conflict and
-      # (since Actions runs bash with errexit) abort the step
-      # before `git push` ever runs -- losing this run's state
-      # AND failing the whole job. Retry with fetch + soft-reset
-      # instead, and never hard-fail the job over a sync hiccup;
-      # the next scheduled run will just try again.
-      - name: Commit and Push Updated State
+      # Commits priority_state.json ONLY when it changed (an alert was sent, or
+      # the ~monthly heartbeat). Never fails the job over a sync hiccup.
+      - name: Save state
+        if: always()
         run: |
           set +e
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git add product_state.json stock_log.json daily_summary_state.json
-          git commit -m "Update watchlist state" || echo "No changes to commit"
-
-          pushed=0
-          for attempt in 1 2 3; do
-            if git push origin HEAD:"${GITHUB_REF_NAME}"; then
-              echo "Push succeeded on attempt $attempt"
-              pushed=1
-              break
-            fi
-
-            echo "Push attempt $attempt failed, syncing with remote and retrying..."
-            git fetch origin "${GITHUB_REF_NAME}"
-            git reset --soft "origin/${GITHUB_REF_NAME}"
-            git add product_state.json stock_log.json daily_summary_state.json
-            git commit -m "Update watchlist state" || echo "No changes to commit"
-            sleep 5
-          done
-
-          if [ "$pushed" -ne 1 ]; then
-            echo "::warning::Could not push updated state after 3 attempts. Next scheduled run will retry from current remote state."
+          F=priority_state.json
+          [ -f "$F" ] || exit 0
+          if [ -z "$(git status --porcelain -- "$F")" ]; then
+            echo "State unchanged - nothing to commit"
+            exit 0
           fi
 
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp "$F" /tmp/state.json
+
+          for attempt in 1 2 3 4; do
+            git add "$F"
+            git commit -m "state: $(date -u +%Y-%m-%dT%H:%M:%SZ)" >/dev/null 2>&1
+            if git push origin HEAD:"${GITHUB_REF_NAME}"; then
+              echo "State pushed (attempt $attempt)"
+              exit 0
+            fi
+            echo "Push failed (attempt $attempt) - re-syncing with remote"
+            git fetch origin "${GITHUB_REF_NAME}" \
+              && git reset --hard "origin/${GITHUB_REF_NAME}" \
+              && cp /tmp/state.json "$F"
+            sleep $((attempt * 3))
+          done
+
+          echo "::warning::Could not push state. The next run retries from the remote copy."
           exit 0
