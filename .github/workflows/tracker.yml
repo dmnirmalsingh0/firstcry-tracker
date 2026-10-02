@@ -2,9 +2,11 @@ name: FirstCry Priority Stock Checker
 
 on:
   schedule:
-    # GitHub's minimum is every 5 min, and it can slip when GitHub is busy.
-    # Minutes are offset so nothing fires on :00 (the most delayed moment).
-    - cron: '3,8,13,18,23,28,33,38,43,48,53,58 * * * *'
+    # Every 15 minutes from 8 AM through 11:59 PM IST.
+    # Offset avoids :00 scheduling congestion.
+    - cron: '7,22,37,52 8-23 * * *'
+      timezone: 'Asia/Kolkata'
+
   workflow_dispatch:
     inputs:
       test_alert:
@@ -27,27 +29,30 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    # Safety net: a hung browser can never burn your free minutes.
+
+    # Safety net: a hung browser can never burn too many free minutes.
     timeout-minutes: 4
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Install Playwright (Python package only)
+      - name: Install Playwright
         run: pip install "playwright>=1.48,<2"
 
-      # GitHub's Ubuntu runners already ship Google Chrome, so there is no
-      # browser download and no apt install on a normal run (this was most of
-      # the old run time). Bundled Chromium is only installed if Chrome is gone.
+      # GitHub Ubuntu runners normally already include Google Chrome.
+      # Chromium is downloaded only if Chrome is unavailable.
       - name: Browser
         run: |
           if [ -x /opt/google/chrome/chrome ]; then
             echo "Using the runner's preinstalled Google Chrome"
           else
+            echo "Google Chrome not found - installing Chromium"
             python -m playwright install --with-deps chromium
           fi
 
@@ -57,11 +62,18 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           ARGS=""
-          if [ "${{ inputs.test_alert }}" = "true" ]; then ARGS="$ARGS --test-alert"; fi
-          if [ "${{ inputs.debug }}" = "true" ]; then ARGS="$ARGS --debug"; fi
+
+          if [ "${{ inputs.test_alert }}" = "true" ]; then
+            ARGS="$ARGS --test-alert"
+          fi
+
+          if [ "${{ inputs.debug }}" = "true" ]; then
+            ARGS="$ARGS --debug"
+          fi
+
           python scraper.py $ARGS
 
-      # Only runs when a screenshot exists (a page was unreadable, or debug=true).
+      # Upload screenshots only if screenshots actually exist.
       - name: Upload screenshots
         if: ${{ always() && hashFiles('debug/*') != '' }}
         uses: actions/upload-artifact@v4
@@ -70,14 +82,16 @@ jobs:
           path: debug/
           retention-days: 2
 
-      # Commits priority_state.json ONLY when it changed (an alert was sent, or
-      # the ~monthly heartbeat). Never fails the job over a sync hiccup.
+      # Commit priority_state.json only when it changed.
       - name: Save state
         if: always()
         run: |
           set +e
+
           F=priority_state.json
+
           [ -f "$F" ] || exit 0
+
           if [ -z "$(git status --porcelain -- "$F")" ]; then
             echo "State unchanged - nothing to commit"
             exit 0
@@ -85,19 +99,27 @@ jobs:
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           cp "$F" /tmp/state.json
 
           for attempt in 1 2 3 4; do
             git add "$F"
-            git commit -m "state: $(date -u +%Y-%m-%dT%H:%M:%SZ)" >/dev/null 2>&1
+
+            git commit \
+              -m "state: $(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+              >/dev/null 2>&1
+
             if git push origin HEAD:"${GITHUB_REF_NAME}"; then
-              echo "State pushed (attempt $attempt)"
+              echo "State pushed successfully (attempt $attempt)"
               exit 0
             fi
+
             echo "Push failed (attempt $attempt) - re-syncing with remote"
+
             git fetch origin "${GITHUB_REF_NAME}" \
               && git reset --hard "origin/${GITHUB_REF_NAME}" \
               && cp /tmp/state.json "$F"
+
             sleep $((attempt * 3))
           done
 
