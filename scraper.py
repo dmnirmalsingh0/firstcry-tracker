@@ -54,6 +54,9 @@ PRODUCTS = [
     ("Hot Wheels Premium Fast & Furious Die-Cast Toy Car for Adult Collectors - Orange",
      "https://fclinks.firstcry.com/obZe/gzufznpb"),
     ("", "https://fclinks.firstcry.com/obZe/h6bdvv87"),
+    ("", "https://fclinks.firstcry.com/obZe/lvof3x6r"),
+    ("", "https://fclinks.firstcry.com/obZe/od6gc4ck"),
+    ("", "https://fclinks.firstcry.com/obZe/03zdz6pz"),
     ("", "https://fclinks.firstcry.com/obZe/ubjqwv33"),
     ("", "https://fclinks.firstcry.com/obZe/0p4etvtb"),
 ]
